@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref,watch} from "vue";
-import {ui} from "./selection";
+import {ui,caption} from "./selection";
 import {current,catalog,selectedRow} from "./workspace";
 import {describe} from "./inspector";
 const groups=ref<Awaited<ReturnType<typeof describe>>>([]);
@@ -27,6 +27,12 @@ function limit(event:Event){
 <dl><dt>Collection</dt><dd>{{ui.collection}}</dd><dt>Recordings</dt><dd>{{catalog?.data.length}}</dd>
 <dt>SanPy2 version</dt><dd>{{catalog?.version}}</dd><dt>Layout version</dt><dd>{{catalog?.layout}}</dd>
 <dt>Entry point</dt><dd>sanpy2.json</dd></dl></div>
+<dl v-else-if="ui.panel==='debug'">
+<dt>Selection</dt><dd>{{caption || "None"}}</dd>
+<dt>Waveform backend</dt><dd>{{current?.backend ?? "—"}}</dd>
+<dt>Recording</dt><dd>{{selectedRow?.filename ?? "—"}}</dd>
+<dt>Status</dt><dd>{{ui.status}}</dd>
+</dl>
 <div v-else-if="ui.panel==='options'">
 <label>Cached files <input type="number" min="1" max="8" required :value="ui.limit" @change="limit"></label>
 <p>Keep 1–8 recordings open, with up to four recent sweeps each. Older files close first.</p></div>

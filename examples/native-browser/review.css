@@ -14,8 +14,9 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--border);bo
 button{cursor:pointer}
 button:hover,button[aria-pressed=true],tr.selected,#menu:has(+ :popover-open){background:var(--sel);color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
-button:has(svg){padding:5px;border-color:transparent;background:transparent}
-button:has(svg):hover,button[aria-pressed=true]{background:var(--sel)}
+.github{color:inherit;border:1px solid transparent;border-radius:4px}
+.github,button:has(svg){padding:5px;border-color:transparent;background:transparent}
+.github:hover,button:has(svg):hover,button[aria-pressed=true]{background:var(--sel)}
 svg{width:16px;height:16px;display:block}
 input{accent-color:var(--accent)}
 .home{overflow:auto;margin:auto;width:min(540px,92vw);padding:26px}
@@ -30,7 +31,7 @@ main,#recording,#center{display:flex;min-width:0;min-height:0;flex:1;overflow:hi
 .drawer,.poolwrap{flex:0 1 auto;min-width:0;max-width:65vw}
 nav{flex:none;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:clamp(0px,4vh - 10px,5px);padding:6px 4px;border-right:1px solid var(--border)}
 nav button[aria-pressed=true]{box-shadow:inset 2px 0 var(--accent)}
-#options{margin-top:auto}
+#debug{margin-top:auto}
 aside{padding:9px;overflow:auto;flex:none;overflow-wrap:anywhere}
 .drawer{display:flex;flex-direction:column}
 .split{width:6px;background:var(--border);cursor:col-resize;touch-action:none;flex:none}

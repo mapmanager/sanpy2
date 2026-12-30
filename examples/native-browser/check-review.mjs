@@ -29,6 +29,15 @@ try {
  console.log(await status.textContent(),requests.length);
  assert(ranges.includes(206) && ranges.every(n=>n===206 || n===304));
  const n=requests.length;
+ const github=p.getByRole("link",{name:"SanPy2 on GitHub"});
+ assert.equal(await github.getAttribute("href"),"https://github.com/mapmanager/sanpy2");
+ assert.equal(await github.getAttribute("target"),"_blank");
+ assert.deepEqual(await p.locator("nav button").evaluateAll(nodes=>nodes.map(b=>b.id)),
+    ["collection","files","file","experimental_metadata","parameters","times","inspect","pooled","debug","options"]);
+ await p.click("#debug");
+ assert.match(await p.innerText(".drawer"),/Waveform backend\s+nwb/);
+ await p.click("#debug");
+ assert.equal(requests.length,n);
  await p.click("#next");
  await p.waitForSelector("#sweep:enabled");
  const m=requests.length;
@@ -76,7 +85,7 @@ try {
  assert.equal(await p.locator(".catalog:visible tr.selected").count(),2);
  await p.click("#pooled");
  assert(await p.locator(".drawer").isVisible());
- for(const [label,button] of [["Resize file list","Top file list"],["Resize left panel","File List"],["Resize pooled analysis","Pooled analysis"]]){
+ for(const [label,button] of [["Resize file list","Top file list"],["Resize left panel","File List"],["Resize pooled analysis","Pool analysis"]]){
     const bar=p.getByRole("separator",{name:label});
     await bar.press("Enter");
     assert(await bar.isHidden());

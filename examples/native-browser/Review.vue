@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {h,ref,watch} from "vue";
-import {Scan,ChartSpline,SquareActivity,PanelTop,Files,Activity,Clock,ZoomIn,ChartScatter,Menu,Library,FileText,FlaskConical,SlidersHorizontal,Settings,Sun,Moon,GitBranch,type IconNode} from "lucide";
+import {Scan,ChartSpline,SquareActivity,PanelTop,Files,Activity,Clock,ZoomIn,ChartScatter,Menu,Library,FileText,FlaskConical,SlidersHorizontal,Settings,Bug,Sun,Moon,GitBranch,type IconNode} from "lucide";
 import Overlays from "./Overlays.vue";
 import Splitter from "./Splitter.vue";
 import Spike from "./Spike.vue";
@@ -22,10 +22,15 @@ function vmMenu(e:MouseEvent){
 const filesOpened=ref(false);
 const list=ref(true),width=ref(290),height=ref(172),right=ref(Math.round(innerWidth*.4));
 const tools=[
-    ["files","File List",Files],["inspect","Selected spike",Activity],["times","Epochs",Clock],
-    ["collection","Collection",Library],["file","File metadata",FileText],
+    ["collection","Collection",Library],
+    ["files","File List",Files],
+    ["file","File metadata",FileText],
     ["experimental_metadata","Experimental metadata",FlaskConical],
-    ["parameters","Detection parameters",SlidersHorizontal],["pooled","Pooled analysis",ChartScatter],
+    ["parameters","Detection parameters",SlidersHorizontal],
+    ["times","Epochs",Clock],
+    ["inspect","Selected Spike",Activity],
+    ["pooled","Pool analysis",ChartScatter],
+    ["debug","Debug",Bug],
     ["options","Options",Settings]
 ] as const;
 const Icon=({node}:{node:IconNode})=>h("svg",{viewBox:"0 0 24 24",stroke:"currentColor","stroke-width":1.8,fill:"none","aria-hidden":true},
@@ -52,7 +57,8 @@ watch(()=>ui.dark,dark=>{
 <a class="brand" href="#home" @click.prevent="ui.home=true">SanPy2</a>
 <strong id="collection-name" :title="ui.collection">{{ui.collection}}</strong>
 <button class="theme" :title="ui.dark?'Light theme':'Dark theme'" :aria-label="ui.dark?'Light theme':'Dark theme'" @click="ui.dark=!ui.dark"><Icon :node="ui.dark?Sun:Moon"/></button>
-<button disabled title="GitHub repository coming later" aria-label="GitHub"><Icon :node="GitBranch"/></button>
+<a class="github" href="https://github.com/mapmanager/sanpy2" target="_blank" rel="noopener noreferrer"
+ title="Open SanPy2 on GitHub in a new tab" aria-label="SanPy2 on GitHub"><Icon :node="GitBranch"/></a>
 </header>
 <div class="home" v-show="ui.home">
 <h1>Explore a recording collection</h1>
