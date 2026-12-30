@@ -1,0 +1,101 @@
+"""Project recording-local results into flat, independently plottable collection tables."""
+
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Iterable, Iterator
+
+import pandas as pd
+from pydantic import create_model
+
+from sanpy2.native_analysis.run import AnalysisRun, SweepResult
+from sanpy2.native_analysis.tables import ROW_MODELS, analysis_rows
+from sanpy2.epochs import Epoch, EpochTable
+from sanpy2.recording import ExperimentalMetadata, RecordingRow, SavedRecordingRow
+from sanpy2.schema import Model, field_info
+from sanpy2.tables import model_frame
+
+
+def item_key(index: int, group: int = 0) -> str:
+    """Use catalog position before sorting or filtering, including multi-group sources."""
+    return f"R{index + 1:06d}" + (f"G{group + 1}" if group else "")
+
+
+class PoolIdentity(ExperimentalMetadata):
+    """Shared plotting and selection columns for every pooled row."""
+
+    row_id: str = field_info("Unique row within this pool.", "Identity", gui_visible_by_default=False)
+    item_id: str = field_info("Recording key in this collection.", "Identity")
+    recording_id: str = field_info("Original recording ID.", "Identity", gui_visible_by_default=False)
+    run_id: str = field_info("Selected analysis run.", "Identity", gui_visible_by_default=False)
+
+
+_SUMMARY_FIELDS = {"filename", "format", "electrode_id", "sweep_count", "detection_coverage"}
+
+
+def _model(name: str, result: type[Model]) -> type[Model]:
+    """Reuse source field definitions so display hints and nullability stay in sync."""
+    fields = {k: v for k, v in RecordingRow.model_fields.items() if k in _SUMMARY_FIELDS}
+    if result is Epoch:
+        fields["sweep_id"] = SweepResult.model_fields["sweep_id"]
+    fields.update(result.model_fields)
+    return create_model(name, __base__=PoolIdentity, **{k: (v.annotation, v) for k, v in fields.items()})
+
+
+POOL_MODELS = {name: _model(f"Pooled{model.__name__}", model) for name, model in ROW_MODELS.items()}
+POOL_MODELS["epochs"] = _model("PooledEpoch", Epoch)
+
+
+@dataclass(frozen=True)
+class Fragment:
+    """Keep immutable measurements separate from the editable recording summary."""
+
+    row: RecordingRow | SavedRecordingRow
+    run: AnalysisRun
+    epochs: dict[int, EpochTable]
+
+    @cached_property
+    def _native_rows(self) -> dict[str, list[Model]]:
+        """Flatten a native run once across all requested tables."""
+        return analysis_rows(self.run)
+
+    def rows(self, name: str) -> Iterator[Model]:
+        """Join current annotations only when exporting or displaying this recording."""
+        common = self.row.model_dump(include=set(PoolIdentity.model_fields) | _SUMMARY_FIELDS)
+        if name == "epochs":
+            values = (dict(epoch.model_dump(), sweep_id=i)
+                      for i, table in self.epochs.items() for epoch in table.epochs)
+        else:
+            values = (result.model_dump() for result in self._native_rows[name])
+        for value in values:
+            key = self.row.item_id
+            if value.get("sweep_id") is not None:
+                key += f":S{value['sweep_id']}"
+            if name == "issues":
+                key += f":{value['owner']}:E{value['epoch_id']}:P{value['spike_id']}:I{value['issue_id']}"
+            elif name == "spikes":
+                key += f":P{value['spike_id']}"
+            elif name in ("passive", "epochs"):
+                key += f":E{value['epoch_id']}"
+            yield POOL_MODELS[name].model_validate({**common, **value, "row_id": key})
+
+
+@dataclass(frozen=True)
+class PooledTables:
+    """Independent snapshots. Request fresh tables after changing annotations or runs."""
+
+    file: pd.DataFrame
+    sweeps: pd.DataFrame
+    spikes: pd.DataFrame
+    passive: pd.DataFrame
+    epochs: pd.DataFrame
+    qc: pd.DataFrame
+    fi_steps: pd.DataFrame
+    fi: pd.DataFrame
+    issues: pd.DataFrame
+
+    @classmethod
+    def from_fragments(cls, fragments: Iterable[Fragment]) -> "PooledTables":
+        """Combine selected runs in catalog order, preserving empty table schemas."""
+        items = tuple(fragments)
+        return cls(**{name: model_frame(model, [r for f in items for r in f.rows(name)])
+                      for name, model in POOL_MODELS.items()})

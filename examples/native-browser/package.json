@@ -1,0 +1,29 @@
+{
+  "name": "sanpy2-native-browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --strict --target es2022 --module preserve --moduleResolution bundler --noEmit --skipLibCheck main.ts check.ts && vite build",
+    "check": "esbuild check.ts --platform=node --format=esm --outfile=dist/check.mjs --bundle --packages=external && node dist/check.mjs",
+    "dev": "vite",
+    "dev:nwb": "vite --mode nwb",
+    "dev:zarr": "vite --mode zarr"
+  },
+  "dependencies": {
+    "@mapmanager/nwb-reader": "file:../../../nwb-reader",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "lucide": "^1.96.0",
+    "papaparse": "^5.7.2",
+    "send": "^1.2.1",
+    "uplot": "^1.6.32",
+    "vue": "^3.5.48",
+    "zarrita": "^0.7.7"
+  },
+  "devDependencies": {
+    "@types/papaparse": "^5.5.3",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

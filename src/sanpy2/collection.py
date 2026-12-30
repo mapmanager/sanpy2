@@ -1,0 +1,517 @@
+"""Discover recordings without opening their waveforms until requested."""
+
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
+from typing import Protocol, Self
+
+from uuid import uuid4
+
+import pandas as pd
+import yaml
+
+from sanpy2._collection_writer import collection_row, publish_collection, save_group, write_pools, write_visibility
+from sanpy2._storage import _csv_read, _csv_write
+from sanpy2.analysis.epoch_inference import infer_epoch_roles
+from sanpy2.native_analysis.run import AnalysisRun
+from sanpy2.analysis.pooling import POOL_MODELS, PooledTables, item_key
+from sanpy2.nicepool.layouts import CollectionLayouts, Layout
+from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, BatchReportRow, CollectionIndex, WaveformBackend, _publish_index
+from sanpy2.native import NativeStore
+from sanpy2.loaders.abf import AbfLoader
+from sanpy2.loaders.dandi import RemoteDandiset
+from sanpy2.loaders.nwb import NwbLoader
+from sanpy2.recording import DandiSource, ExperimentalMetadata, Recording, RecordingRow, SavedRecordingRow
+from sanpy2.tables import model_frame
+
+
+class RecordingLoader(Protocol):
+    """Describe the minimum interface shared by recording format adapters."""
+
+    def open(self, path: Path) -> Recording:
+        """Open one recording from a filesystem path.
+
+        Args:
+            path: Recording source path.
+
+        Returns:
+            Normalized recording with ingest provenance.
+        """
+        ...
+
+
+class LoaderRegistry:
+    """Dispatch paths to configured recording adapters by suffix."""
+
+    def __init__(self, loaders: dict[str, RecordingLoader] | None = None) -> None:
+        """Register supported suffixes, using ABF and NWB by default."""
+        self._loaders = {key.lower(): value for key, value in
+                         (loaders if loaders is not None else {".abf": AbfLoader(), ".nwb": NwbLoader()}).items()}
+
+    def supports(self, path: Path) -> bool:
+        """Return whether a path matches a registered format."""
+        return path.suffix.lower() in self._loaders
+
+    def open(self, path: Path) -> Recording:
+        """Open a recording using the registered adapter for its suffix."""
+        path = Path(path)
+        return self._loader_for(path).open(path)
+
+    def open_recordings(self, path: Path) -> tuple[Recording, ...]:
+        """Open every recording from a format adapter that supports grouping."""
+        path = Path(path)
+        loader = self._loader_for(path)
+        open_all = getattr(loader, "open_recordings", None)
+        return open_all(path) if open_all is not None else (loader.open(path),)
+
+    def _loader_for(self, path: Path) -> RecordingLoader:
+        try:
+            return self._loaders[path.suffix.lower()]
+        except KeyError:
+            raise ValueError(f"Unsupported recording format: {path.suffix!r}") from None
+
+
+@dataclass(frozen=True)
+class CollectionTable:
+    """Hold rows and their column schema for browsing and grouping.
+
+    A saved collection deliberately duplicates selected annotations and results
+    so one CSV serves all rows without per-recording requests. Recording stores
+    remain authoritative. Refresh after editing stored annotations.
+    """
+
+    rows: tuple[RecordingRow | SavedRecordingRow, ...]
+    _model: type[RecordingRow] | type[SavedRecordingRow] = RecordingRow
+
+    visibility: dict[str, bool] = field(default_factory=dict)
+
+    @property
+    def column_schema(self) -> dict:
+        """Return JSON Schema properties keyed by column name."""
+        columns = self._model.model_json_schema()["properties"]
+        for key, value in self.visibility.items():
+            columns[key]["gui_visible_by_default"] = value
+        return columns
+
+    def to_dataframe(self) -> pd.DataFrame:
+        """Materialize rows using nullable column types from the schema."""
+        return model_frame(self._model, self.rows)
+
+
+class ColumnVisibility:
+    """Collection-local display preferences. Hidden columns remain exported."""
+
+    _visibility: dict[str, bool]
+
+    def set_column_visible(self, column: str, visible: bool) -> None:
+        """Set initial visibility for one collection column."""
+        self.set_column_visibility({column: visible})
+
+    def set_column_visibility(self, changes: dict[str, bool]) -> None:
+        """Apply validated preferences together and persist for an opened store."""
+        if any(k not in SavedRecordingRow.model_fields or type(v) is not bool for k, v in changes.items()):
+            raise ValueError("Expected collection columns and boolean visibility")
+        updated = self._visibility | changes
+        if isinstance(self, SavedCollection):
+            write_visibility(self._root, updated)
+        self._visibility.update(changes)
+
+
+@dataclass(frozen=True)
+class RecordingCollection(ColumnVisibility, CollectionLayouts):
+    """Catalog local recording paths and resolve entries relative to the root."""
+
+    root: Path
+    entries: tuple[Path, ...]
+    registry: LoaderRegistry
+    dandiset_metadata: tuple[str | None, str | None] | None = None
+    _remote: RemoteDandiset | None = field(default=None, repr=False)
+    _source_url: str | None = None
+    _visibility: dict[str, bool] = field(default_factory=dict, init=False, compare=False)
+    _layouts: dict[str, Layout] = field(default_factory=dict, init=False, compare=False, repr=False)
+    _overrides: dict[tuple[Path, int], dict[str, str | None]] = field(
+        default_factory=dict, init=False, compare=False, repr=False)
+    _selection_keys: dict[str, Path] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        """Allocate catalog-scoped keys independent of displayed row order."""
+        object.__setattr__(self, "_selection_keys", {uuid4().hex: entry for entry in self.entries})
+
+    @classmethod
+    def from_source(cls, source: str | Path, *, max_depth: int = 0,
+                    cache_root: Path | None = None) -> "RecordingCollection":
+        """Catalog a local folder, downloaded Dandiset, or versioned DANDI URL."""
+        if isinstance(source, str) and source.startswith(("https://", "http://")):
+            if cache_root is None:
+                raise ValueError("Remote DANDI requires a cache_root")
+            remote = RemoteDandiset.from_url(source)
+            return cls(
+                Path(cache_root).expanduser().resolve(), tuple(Path(asset.path) for asset in remote.assets),
+                LoaderRegistry(), (remote.dandiset_id, remote.version), remote, source,
+            )
+        root = Path(source).expanduser()
+        if (root / "dandiset.yaml").is_file():
+            return cls.from_local_dandiset(root)
+        return cls.from_folder(root, max_depth=max_depth)
+
+    def __str__(self) -> str:
+        """Summarize the catalog without opening its entries."""
+        return f"{self._source_url or self.root} ({len(self.entries)} entries)"
+
+    def __iter__(self) -> Iterator[Recording]:
+        """Open one asset at a time and yield its recording groups."""
+        for entry in self.entries:
+            yield from self.open_groups(entry)
+
+    def metadata_table(self) -> CollectionTable:
+        """List source assets without opening files or downloading waveforms."""
+        identifier, version = self.dandiset_metadata or (None, None)
+        return CollectionTable(tuple(
+            RecordingRow(
+                selection_key=key, filename=entry.name, source=entry.as_posix(), format=entry.suffix.lower().lstrip("."),
+                dandiset_id=identifier, dandiset_version=version,
+            )
+            for key, entry in self._selection_keys.items()
+        ), visibility=self._visibility)
+
+    def to_table(self) -> CollectionTable:
+        """Build one row per recording group by opening the catalog entries."""
+        return CollectionTable(tuple(
+            rec.to_row().model_copy(update={"item_id": item_key(i, g)})
+            for i, entry in enumerate(self.entries) for g, rec in enumerate(self.open_groups(entry))
+        ), visibility=self._visibility)
+
+    def get_collection_df(self) -> pd.DataFrame:
+        """Open the catalog entries and return one DataFrame row per recording."""
+        return self.to_table().to_dataframe()
+
+    def save(self, path: str | Path, *, waveform_backend: WaveformBackend = DEFAULT_WAVEFORM_BACKEND) -> "SavedCollection":
+        """Save each recording without running detection or requiring analysis.
+
+        Args:
+            path: New collection directory under an existing parent.
+            waveform_backend: Store signals in Zarr arrays or standard NWB files.
+
+        Returns:
+            Reopened collection with no selected analysis runs.
+
+        Raises:
+            FileExistsError: Destination already exists.
+            ValueError: Invalid backend or incomplete NWB acquisition timing.
+            RuntimeError: A source could not be opened. No collection is published.
+        """
+        path = Path(path).resolve()
+        if path.exists():
+            raise FileExistsError(path)
+        if waveform_backend not in ("zarr", "nwb"):
+            raise ValueError("Expected zarr or nwb waveform backend")
+        with TemporaryDirectory(dir=path.parent) as tmp:
+            root = Path(tmp) / "collection"
+            (root / "recordings").mkdir(parents=True)
+            rows = []
+            for index, entry in enumerate(self.entries):
+                for group, recording in enumerate(self.open_groups(entry)):
+                    target = save_group(root, index, group, recording, waveform_backend)
+                    rows.append(collection_row(root, target, None).model_copy(update={"item_id": item_key(index, group)}))
+            publish_collection(root, rows, visibility=self._visibility, layouts=self._layouts)
+            root.rename(path)
+        return SavedCollection.open(path)
+
+    def open_selection(self, selection_key: str) -> tuple[Recording, ...]:
+        """Resolve a catalog key and load the groups available for selection."""
+        return self.open_groups(self._selection_keys[selection_key])
+
+    def update_metadata(self, item_id: str, **changes: str | None) -> ExperimentalMetadata:
+        """Annotate one recording before analysis without changing the source file.
+
+        Args:
+            item_id: Collection key from get_collection_df(), including any group suffix.
+            **changes: Experimental fields to replace. None clears a field.
+
+        Returns:
+            Validated metadata including earlier edits. Future opens, analysis and
+            exports see the changes. Existing results remain independent snapshots.
+
+        Raises:
+            KeyError: The recording or group does not exist.
+            ValueError: An annotation is invalid.
+        """
+        number, _, suffix = item_id.removeprefix("R").partition("G")
+        try:
+            index = int(number) - 1
+            group = int(suffix or "1") - 1
+            if index < 0 or group < 0 or item_key(index, group) != item_id:
+                raise KeyError(item_id)
+            entry = self.entries[index]
+        except (IndexError, ValueError):
+            raise KeyError(item_id) from None
+        groups = self.open_groups(entry)
+        if group >= len(groups):
+            raise KeyError(item_id)
+        metadata = groups[group].update_metadata(**changes).metadata
+        self._overrides.setdefault((entry, group), {}).update(changes)
+        return metadata
+
+    def _annotate(self, entry: Path, group: int, recording: Recording) -> Recording:
+        changes = self._overrides.get((entry, group))
+        return recording.update_metadata(**changes) if changes else recording
+
+    def open_groups(self, entry: Path) -> tuple[Recording, ...]:
+        """Load and infer epochs independently for each group in an asset."""
+        if entry not in self.entries:
+            raise ValueError(f"Path is not in the collection: {entry}")
+        try:
+            if self._remote is not None:
+                cached = self._remote.download(PurePosixPath(entry), self.root)
+                groups = cached.open_recordings()
+            else:
+                groups = self.registry.open_recordings(self.root / entry)
+                if self.dandiset_metadata is not None:
+                    groups = tuple(self._with_dandiset(group, entry) for group in groups)
+            return tuple(self._annotate(entry, i, infer_epoch_roles(rec))
+                         for i, rec in enumerate(groups))
+        except Exception as exc:
+            raise RuntimeError(f"Could not open collection entry {entry}: {exc}") from exc
+
+    @classmethod
+    def from_folder(cls, root: Path, *, max_depth: int = 0,
+                    registry: LoaderRegistry | None = None) -> "RecordingCollection":
+        """Discover supported paths through the requested folder depth."""
+        if max_depth < 0:
+            raise ValueError("Folder depth must be nonnegative")
+        root = Path(root).resolve(strict=True)
+        registry = registry if registry is not None else LoaderRegistry()
+        entries = []
+
+        def scan(folder: Path, depth: int) -> None:
+            for path in folder.iterdir():
+                if path.is_symlink():
+                    continue
+                if path.is_file() and registry.supports(path):
+                    entries.append(path.relative_to(root))
+                elif path.is_dir() and depth < max_depth:
+                    scan(path, depth + 1)
+
+        scan(root, 0)
+        return cls(root, tuple(sorted(entries)), registry)
+
+    @classmethod
+    def from_local_dandiset(cls, root: Path) -> "RecordingCollection":
+        """Catalog NWB files recursively in a local Dandiset directory."""
+        root = Path(root).resolve(strict=True)
+        registry = LoaderRegistry({".nwb": NwbLoader()})
+        entries = tuple(sorted(path.relative_to(root) for path in root.rglob("*")
+                               if path.is_file() and not path.is_symlink() and registry.supports(path)))
+        metadata_path = root / "dandiset.yaml"
+        metadata = yaml.safe_load(metadata_path.read_text(encoding="utf-8")) if metadata_path.is_file() else {}
+        if not isinstance(metadata, dict):
+            raise ValueError("Dandiset metadata must be a mapping")
+        identifier = metadata.get("identifier")
+        if isinstance(identifier, dict):
+            identifier = identifier.get("value")
+        identifier = identifier.removeprefix("DANDI:") if isinstance(identifier, str) else None
+        version = metadata.get("version")
+        return cls(root, entries, registry, (identifier, version if isinstance(version, str) else None))
+
+    def open(self, entry: Path) -> Recording:
+        """Open a discovered relative path without scanning other files."""
+        if entry not in self.entries:
+            raise ValueError(f"Path is not in the collection: {entry}")
+        if self._remote is not None:
+            recording = self._remote.open(PurePosixPath(entry), self.root)
+        else:
+            recording = self.registry.open(self.root / entry)
+            if self.dandiset_metadata is not None:
+                recording = self._with_dandiset(recording, entry)
+        return self._annotate(entry, 0, recording)
+
+    def _with_dandiset(self, recording: Recording, entry: Path) -> Recording:
+        dandiset_id, version = self.dandiset_metadata
+        data = DandiSource(dandiset_id=dandiset_id, version=version, asset_path=entry.as_posix())
+        return replace(recording, source=recording.source.model_copy(update={"dandi": data}))
+
+
+class SavedCollection(ColumnVisibility, CollectionLayouts):
+    """Browse recordings with or without a selected run. Open stores only on demand."""
+
+    def __init__(self, root: Path, table_path: Path, rows: tuple[SavedRecordingRow, ...]) -> None:
+        self._root = root
+        props = json.loads((root / "sanpy2/schemas/collection.json").read_bytes())["properties"]
+        self._visibility = {k: v["gui_visible_by_default"] for k, v in props.items()}
+        if len({r.item_id for r in rows}) != len(rows) or any(not r.item_id for r in rows):
+            raise ValueError("Missing or duplicate item ID")
+        self._table_path = table_path
+        self._rows: dict[str, SavedRecordingRow] = {}
+        for row in rows:
+            if row.recording_id in self._rows:
+                raise ValueError(f"Duplicate recording ID {row.recording_id}")
+            self._rows[row.recording_id] = row
+
+    @classmethod
+    def open(cls, path: str | Path) -> Self:
+        """Read the batch index and summary CSV without opening any recording.
+
+        Args:
+            path: Batch directory or its sanpy2.json file.
+
+        Returns:
+            Collection keyed by persisted recording IDs.
+
+        Raises:
+            ValueError: Invalid index, table or duplicate recording ID.
+            OSError: A required file cannot be read.
+        """
+        root = Path(path).resolve()
+        if root.name == "sanpy2.json":
+            root = root.parent
+        index = CollectionIndex.model_validate_json((root / "sanpy2.json").read_bytes())
+        table_path = cls._csv_path(root, index.tables["collection"].path)
+        return cls(root, table_path, _csv_read(table_path, SavedRecordingRow))
+
+    @staticmethod
+    def _csv_path(root: Path, path: str) -> Path:
+        relative = Path(path)
+        if relative.is_absolute():
+            raise ValueError("Expected a relative collection table path")
+        table_path = (root / relative).resolve()
+        if not table_path.is_relative_to(root) or table_path.suffix != ".csv":
+            raise ValueError("Expected a collection CSV inside the batch directory")
+        return table_path
+
+    def to_table(self) -> CollectionTable:
+        """Return the cached scientific summary.
+
+        Returns:
+            One row per recording in collection order.
+        """
+        return CollectionTable(tuple(self._rows.values()), SavedRecordingRow, self._visibility)
+
+    def get_collection_df(self) -> pd.DataFrame:
+        """Return the cached summary without reading any waveforms."""
+        return self.to_table().to_dataframe()
+
+    def get_pooled_tables(self) -> PooledTables:
+        """Read enriched tables directly, without opening recordings or waveforms."""
+        index = CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
+        frames = {}
+        if any(k.startswith("pooled_") for k in index.tables):
+            if any(f"pooled_{name}" not in index.tables for name in POOL_MODELS):
+                raise ValueError("Incomplete native pool. Regenerate the collection.")
+        for name, model in POOL_MODELS.items():
+            link = index.tables.get(f"pooled_{name}")
+            rows = () if link is None else _csv_read(self._csv_path(self._root, link.path), model)
+            frames[name] = model_frame(model, rows)
+        return PooledTables(**frames)
+
+    def get_batch_report_df(self) -> pd.DataFrame:
+        """Read the original batch report, or an empty table for a plain save."""
+        index = CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
+        link = index.tables.get("batch_report")
+        rows = () if link is None else _csv_read(self._csv_path(self._root, link.path), BatchReportRow)
+        return model_frame(BatchReportRow, rows)
+
+    def update_metadata(self, recording_id: str, metadata: ExperimentalMetadata | None = None,
+                        **changes: str | None) -> ExperimentalMetadata:
+        """Edit a stored recording and refresh its cached and on-disk summary.
+
+        Args:
+            recording_id: ID of a saved recording.
+            metadata: Complete replacement, mutually exclusive with keyword edits.
+            **changes: Fields to update. None clears an annotation.
+
+        Returns:
+            Validated annotations. Analysis runs and waveforms remain unchanged.
+        """
+        store = self.store(recording_id)
+        edited = store.update_metadata(metadata, **changes)
+        row = self._rows[recording_id]
+        current = store.read_metadata(run_id=row.run_id)
+        self._publish({**self._rows, recording_id: SavedRecordingRow.from_row(current, row.discovery_path).model_copy(update={"item_id": row.item_id})})
+        return edited
+
+    def store(self, recording_id: str) -> NativeStore:
+        """Resolve a selected row to its independent store, including for edits.
+
+        Args:
+            recording_id: Persisted ID from the selected row.
+
+        Returns:
+            Native store verified against the selected recording.
+
+        Raises:
+            KeyError: Unknown recording ID.
+            ValueError: Invalid link or mismatched recording.
+        """
+        row = self._rows[recording_id]
+        link = (self._root / row.discovery_path).resolve()
+        if not link.is_relative_to(self._root) or link.name != "sanpy2.json" or not link.is_file():
+            raise ValueError("Invalid recording discovery path")
+        store = NativeStore(link.parent)
+        if store.read_metadata().recording_id != recording_id:
+            raise ValueError("Linked store contains a different recording")
+        return store
+
+    def read_recording(self, recording_id: str) -> Recording:
+        """Open the selected recording including waveform samples.
+
+        Args:
+            recording_id: Persisted ID from the selected row.
+
+        Returns:
+            Recording with current stored metadata.
+
+        Raises:
+            KeyError: Unknown recording ID.
+            ValueError: Invalid recording link or data.
+        """
+        return self.store(recording_id).read_recording()
+
+    def read_run(self, recording_id: str) -> AnalysisRun | None:
+        """Load the explicitly selected analysis without reading waveform samples.
+
+        Args:
+            recording_id: Persisted ID from the selected row.
+
+        Returns:
+            Selected analysis or None when no run is selected.
+
+        Raises:
+            KeyError: Unknown recording or run.
+            ValueError: Invalid recording link or results.
+        """
+        run_id = self._rows[recording_id].run_id
+        return None if run_id is None else self.store(recording_id).read_run(run_id)
+
+    def refresh(self, *, selections: dict[str, str] | None = None) -> None:
+        """Rebuild and atomically replace the summary without loading waveforms.
+
+        Args:
+            selections: Optional recording ID to run ID overrides. Appending
+                a run alone never changes the selection.
+
+        Raises:
+            KeyError: Unknown recording or run.
+            ValueError: A store disagrees with its collection entry.
+        """
+        selections = selections or {}
+        unknown = selections.keys() - self._rows.keys()
+        if unknown:
+            raise KeyError(f"Unknown recording IDs: {sorted(unknown)}")
+        updated = {}
+        for key, row in self._rows.items():
+            run_id = selections.get(key, row.run_id)
+            current = self.store(key).read_metadata(run_id=run_id)
+            updated[key] = SavedRecordingRow.from_row(current, row.discovery_path).model_copy(update={"item_id": row.item_id})
+        self._publish(updated)
+
+    def _publish(self, updated: dict[str, SavedRecordingRow]) -> None:
+        with TemporaryDirectory(dir=self._root) as tmp:
+            staged = Path(tmp) / "collection.csv"
+            _csv_write(staged, SavedRecordingRow, updated.values())
+            index = CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
+            write_pools(self._root, list(updated.values()), index.tables)
+            staged.replace(self._table_path)
+            _publish_index(self._root, index)
+        self._rows = updated

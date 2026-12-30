@@ -1,0 +1,69 @@
+# SanPy2 changelog
+
+## Unreleased
+
+- Retire the IPFX runtime, settings and tables. The optional comparison
+  notebook calls Allen IPFX directly. Use native analysis for all saved runs.
+
+- Default native waveforms to NWB. Pass `waveform_backend="zarr"` for arrays.
+- Package five editable NicePool layouts and publish their state with pooled tables.
+
+- Preserve original NWB identity and inferred current corrections in standard
+  notes. Initialize derivative descriptions from reviewed Dandiset metadata.
+  Report DANDI asset and draft metadata validation separately.
+
+- Edit a catalog item before analysis with RecordingCollection.update_metadata.
+- Export local Dandisets from source or saved collections with isolated DANDI
+  organization and validation, plus an offline PyNWB-only mode.
+
+- Enable passive measurements by default on eligible steps. Separate detection
+  coverage from batch status. Regenerate development collections for the new
+  summary columns, item IDs, display preferences and five pooled tables.
+- Add interactive batch results, per-item updates and a NicePool browser view.
+
+- Native results v8 preserve a null file spike count when every sweep
+  fails. Successful zero-spike runs still report 0. Regenerate v7 batches.
+- RecordingCollection.save writes Zarr or NWB waveforms without detection.
+  SavedCollection.read_run returns None when no analysis is selected.
+  Added get_collection_df and collection-level update_metadata.
+- BatchReportRow and batch_report.csv replace the job manifest. Use
+  get_batch_report_df to review attempts in memory or after reopening.
+
+- Added Open Local for layout 2 collections with Zarr or NWB signals.
+  The static browser reuses the sibling NWB reader.
+- Native layout 2 supports Zarr arrays or a standard recording.nwb.
+  Regenerate development stores to use the new sanpy2/ paths.
+- Adopted PyNWB 4.3.0 via uv override. Preserve separate stimulus descriptions,
+  device and electrode information, zero-current clamp and regular clocks.
+  Naive ABF dates use local timezone at export. Missing dates require user input.
+
+- Added standalone, validated current-clamp NWB export from a runtime
+  Recording. Import and native storage now preserve session and sweep
+  clocks separately from ingestion time. See the [recipe](docs/development-workflows.md#export-a-standalone-nwb-recording).
+
+- Saved collection rows require a recording ID and a relative
+  discovery path. The live selection key stays in memory. Added a
+  [static TypeScript browser](examples/native-browser/README.md) for
+  browsing summaries and plotting sweeps with saved spike thresholds.
+
+- Batch exports include a typed batch report, scientific collection CSV,
+  schemas and JSON discovery at both batch and individual recording level.
+  SavedCollection supports lazy opening and explicit summary refresh.
+- Recording.update_metadata replaces with_metadata. NativeStore accepts
+  a complete replacement or selected annotation fields. Added user_1,
+  user_2 and user_3 for experiment-specific grouping.
+- Presentation keys now use gui_category, gui_axis_label and
+  gui_visible_by_default. Plotting accepts SagSource.STIMULUS, SEAL_TEST
+  or MANUAL. Regenerate older development exports for the new indexes.
+
+- New analyses record the SanPy2 package version and Git commit when available.
+- The local NWB extension is installed by uv. NWB exports preserve source
+  locations and recording annotations alongside the per-recording runs.
+- Added editable animal, slice, cell, condition and treatment annotations,
+  collection columns and native metadata updates.
+- Added Matplotlib and Plotly figures for sweeps, f–I, passive windows and sag.
+  Epoch and analysis fields now share the same presentation conventions.
+- Single and collection analyzers accept the same `AnalysisSettings` request.
+  Batch callers can configure QC, passive, seal-test and manual sag measurements.
+- Added separate Matplotlib and Plotly installation extras. The generated
+  schema reference now includes model descriptions and field types.

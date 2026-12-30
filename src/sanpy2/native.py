@@ -1,0 +1,364 @@
+"""Read and write provisional SanPy2 Zarr v3 stores and typed CSV results."""
+
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+from uuid import UUID
+from typing import Literal
+
+import zarr
+
+from sanpy2._storage import _csv_read, _csv_write, _write_schemas
+from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, ArrayLink, RecordingIndex, RunIndex, SweepIndex, TableLink, WaveformBackend, _publish_index
+from sanpy2.epochs import EpochRole, EpochTable
+from sanpy2.native_analysis.run import AnalysisRun, RunMetadata, AnalysisProvenance
+from sanpy2.native_analysis.settings import AnalysisSettings
+from sanpy2.native_analysis.parameters import DetectionParameters
+from sanpy2.native_analysis.tables import ROW_MODELS, analysis_rows, restore_run
+from sanpy2.recording import (
+    AcquisitionMetadata, ExperimentalMetadata, NwbSweepSource, Recording, RecordingRow,
+    SourceProvenance, Sweep, SweepAcquisition, Trace,
+)
+
+_LAYOUT_VERSION = 2
+_RESULT_VERSION = 15
+
+
+class _NativeAttributes(RunMetadata):
+    """Native snapshot metadata stored separately from typed result rows."""
+
+    engine: Literal["native"]
+    results_schema_version: int
+    schemas: dict[str, str]
+
+
+_NATIVE_SCHEMAS = {
+    "analysis_run": AnalysisRun,
+    "run_attributes": _NativeAttributes,
+    "analysis_settings": AnalysisSettings,
+    "analysis_provenance": AnalysisProvenance,
+    "detection_parameters": DetectionParameters,
+    **ROW_MODELS,
+}
+
+
+def _id(value: str) -> str:
+    if str(UUID(value)) != value:
+        raise ValueError(f"Noncanonical identifier: {value}")
+    return value
+
+
+_RECORDING_SCHEMAS = {
+    "recording_index": RecordingIndex,
+    "source": SourceProvenance,
+    "acquisition": AcquisitionMetadata,
+    "sweep_acquisition": SweepAcquisition,
+    "experimental_metadata": ExperimentalMetadata,
+    "epochs": EpochTable,
+    "nwb_source": NwbSweepSource,
+}
+_ARRAY_UNITS = {"voltage_time_s": "s", "voltage_mv": "mV", "current_time_s": "s", "current_pa": "pA"}
+
+
+def _publish_recording(path: Path, root: zarr.Group) -> None:
+    """Index metadata and paths without reading any waveform samples."""
+    _write_schemas(path / "sanpy2" / "schemas" / "recording", _RECORDING_SCHEMAS)
+    sweeps = []
+    for sweep_id in root.attrs["sweep_ids"]:
+        group_path = f"sanpy2/recording/sweeps/{sweep_id}"
+        group = root[group_path]
+        sweeps.append(SweepIndex(
+            sweep_id=sweep_id, attributes_path=f"{group_path}/zarr.json",
+            arrays={name: ArrayLink(path=f"{group_path}/{name}", units=unit)
+                    for name, unit in _ARRAY_UNITS.items() if name in group},
+        ))
+    runs = []
+    for run_id in root.attrs["run_ids"]:
+        group_path = f"sanpy2/analysis/runs/{_id(run_id)}"
+        attrs = NativeStore._run_group(root, run_id).attrs
+        schemas = attrs["schemas"]
+        runs.append(RunIndex(
+            run_id=run_id, results_schema_version=attrs["results_schema_version"],
+            attributes_path=f"{group_path}/zarr.json", schema_paths=schemas,
+            tables={name: TableLink(path=f"{group_path}/tables/{name}.csv", schema_path=schemas[name])
+                    for name in ROW_MODELS},
+        ))
+    _publish_index(path, RecordingIndex(
+        waveform_backend=root.attrs["waveform_backend"],
+        nwb_path="recording.nwb" if root.attrs["waveform_backend"] == "nwb" else None,
+        nwb_identifier=root.attrs["nwb_identifier"],
+        recording_id=root.attrs["recording_id"], sweeps=tuple(sweeps), runs=tuple(runs),
+        schema_paths={key: f"sanpy2/schemas/recording/{key}.json" for key in _RECORDING_SCHEMAS},
+    ))
+
+
+class NativeStore:
+    """Persist normalized recordings and append analysis runs to a local store.
+
+    This provisional storage format assumes one writer at a time. Run metadata
+    and CSV files are published before the root index exposes the run.
+    """
+
+    def __init__(self, path: Path) -> None:
+        """Bind the store to a local filesystem path."""
+        self.path = Path(path)
+
+    def create(self, recording: Recording, *, waveform_backend: WaveformBackend = DEFAULT_WAVEFORM_BACKEND) -> None:
+        """Write a new store with its original provenance and empty run index.
+
+        Args:
+            recording: In-memory recording to persist.
+            waveform_backend: Store samples as Zarr arrays or a validated NWB file.
+                Both retain independent editable native annotations.
+        """
+        if waveform_backend not in ("zarr", "nwb"):
+            raise ValueError("Expected zarr or nwb waveform backend")
+        if self.path.exists():
+            raise FileExistsError(self.path)
+        with TemporaryDirectory(dir=self.path.parent) as tmp:
+            stage = Path(tmp) / "recording"
+            root = zarr.open_group(str(stage), mode="w", zarr_format=3)
+            payload = root.create_group("sanpy2")
+            nwb_identifier = None
+            if waveform_backend == "nwb":
+                from sanpy2.exporters.nwb import _write_nwb
+
+                nwb_identifier = _write_nwb(recording, stage / "recording.nwb")
+            data = payload.create_group("recording")
+            data.attrs.update({
+                "acquisition": recording.acquisition.model_dump(mode="json"),
+                "source": recording.source.model_dump(mode="json"),
+                "experimental_metadata": recording.metadata.model_dump(mode="json"),
+            })
+            sweeps = data.create_group("sweeps")
+            for sweep in recording.sweeps:
+                group = sweeps.create_group(str(sweep.sweep_id))
+                group.attrs["sweep_acquisition"] = sweep.acquisition.model_dump(mode="json")
+                group.attrs["epochs"] = sweep.epochs.model_dump(mode="json")
+                if sweep.nwb_source is not None:
+                    group.attrs["nwb_source"] = sweep.nwb_source.model_dump(mode="json")
+                if waveform_backend == "nwb":
+                    continue
+                traces = {"voltage_time_s": sweep.voltage.time_s, "voltage_mv": sweep.voltage.values}
+                if sweep.current is not None:
+                    traces.update(current_time_s=sweep.current.time_s, current_pa=sweep.current.values)
+                for name, values in traces.items():
+                    group.create_array(name, data=values, compressors=None, dimension_names=("sample",))
+            payload.create_group("analysis").create_group("runs")
+            root.attrs.update({
+                "waveform_backend": waveform_backend, "nwb_identifier": nwb_identifier,
+                "format": "sanpy2", "layout_version": _LAYOUT_VERSION,
+                "recording_id": _id(recording.recording_id),
+                "sweep_ids": [s.sweep_id for s in recording.sweeps], "run_ids": [],
+            })
+            _publish_recording(stage, root)
+            stage.rename(self.path)
+
+    def _root(self, mode: str = "r"):
+        root = zarr.open_group(str(self.path), mode=mode, use_consolidated=False)
+        if root.attrs.get("format") != "sanpy2" or root.attrs.get("layout_version") != _LAYOUT_VERSION:
+            raise ValueError("Unsupported SanPy2 native layout")
+        return root
+
+    @staticmethod
+    def _run_group(root: zarr.Group, run_id: str) -> zarr.Group:
+        if _id(run_id) not in root.attrs["run_ids"]:
+            raise KeyError(run_id)
+        group = root["sanpy2/analysis"]["runs"][run_id]
+        version = group.attrs.get("results_schema_version")
+        if group.attrs.get("engine") != "native" or version != _RESULT_VERSION:
+            raise ValueError(f"Unsupported results schema {version!r}. Regenerate the analysis with SanPy2.")
+        if group.attrs["run_id"] != run_id:
+            raise ValueError("Run ID disagrees with its store path")
+        return group
+
+    def read_epochs(self) -> dict[int, EpochTable]:
+        """Read only sweep epoch annotations, without loading signal arrays."""
+        root = self._root()
+        groups = root["sanpy2/recording/sweeps"]
+        return {i: EpochTable.model_validate(groups[str(i)].attrs["epochs"]) for i in root.attrs["sweep_ids"]}
+
+    def read_metadata(self, *, run_id: str | None = None) -> RecordingRow:
+        """Read metadata and optionally one published file result without waveforms."""
+        root = self._root()
+        data = root["sanpy2/recording"]
+        source = SourceProvenance.model_validate(data.attrs["source"])
+        sweep_ids = root.attrs["sweep_ids"]
+        first = data["sweeps"][str(sweep_ids[0])].attrs.get("nwb_source")
+        summary = None
+        if run_id is not None:
+            group = self._run_group(root, run_id)
+            table = self.path / "sanpy2" / "analysis" / "runs" / run_id / "tables" / "file.csv"
+            summary, = _csv_read(table, ROW_MODELS["file"])
+            if summary.run_id != run_id:
+                raise ValueError("Mismatched summary run ID")
+        return RecordingRow._resolved(
+            _id(root.attrs["recording_id"]), source,
+            ExperimentalMetadata.model_validate(data.attrs["experimental_metadata"]),
+            len(sweep_ids), first["electrode_id"] if first else None, run_id, summary,
+        )
+
+    def update_metadata(self, metadata: ExperimentalMetadata | None = None, **changes: str | None) -> ExperimentalMetadata:
+        """Validate and persist selected annotations without changing any runs.
+
+        Args:
+            metadata: Complete replacement, mutually exclusive with keyword edits.
+            **changes: ExperimentalMetadata fields to replace. None clears a field.
+
+        Returns:
+            The complete metadata after the edit.
+
+        Raises:
+            ValueError: The storage layout, field names or values are invalid.
+        """
+        data = self._root("r+")["sanpy2/recording"]
+        if metadata is not None and changes:
+            raise ValueError("Supply complete metadata or individual fields")
+        values = metadata.model_dump() if metadata is not None else {**data.attrs["experimental_metadata"], **changes}
+        metadata = ExperimentalMetadata.model_validate(values)
+        data.attrs["experimental_metadata"] = metadata.model_dump(mode="json")
+        return metadata
+
+    def read_recording(self) -> Recording:
+        """Reopen waveform samples, epochs, metadata, and original source."""
+        root = self._root()
+        data = root["sanpy2/recording"]
+        waveforms = {}
+        backend = root.attrs["waveform_backend"]
+        if backend == "nwb":
+            from sanpy2.loaders.nwb import NwbLoader
+
+            loaded = NwbLoader().open(self.path / "recording.nwb")
+            if (loaded.sweeps[0].nwb_source.file_identifier != root.attrs["nwb_identifier"]
+                    or [s.sweep_id for s in loaded.sweeps] != root.attrs["sweep_ids"]):
+                raise ValueError("NWB identifier or sweep IDs disagree with native store")
+            waveforms = {s.sweep_id: s for s in loaded.sweeps}
+        elif backend != "zarr":
+            raise ValueError("Unsupported waveform backend")
+        sweeps = []
+        for sweep_id in root.attrs["sweep_ids"]:
+            group = data["sweeps"][str(int(sweep_id))]
+            if backend == "nwb":
+                voltage, current = waveforms[sweep_id].voltage, waveforms[sweep_id].current
+            else:
+                voltage = Trace(group["voltage_time_s"][:], group["voltage_mv"][:])
+                current = None
+                if "current_pa" in group or "current_time_s" in group:
+                    current = Trace(group["current_time_s"][:], group["current_pa"][:])
+            source = group.attrs.get("nwb_source")
+            sweeps.append(Sweep(
+                sweep_id, voltage, current, EpochTable.model_validate(group.attrs["epochs"]),
+                NwbSweepSource.model_validate(source) if source is not None else None,
+                SweepAcquisition.model_validate(group.attrs["sweep_acquisition"]),
+            ))
+        return Recording(
+            acquisition=AcquisitionMetadata.model_validate(data.attrs["acquisition"]),
+            source=SourceProvenance.model_validate(data.attrs["source"]), sweeps=tuple(sweeps),
+            metadata=ExperimentalMetadata.model_validate(data.attrs["experimental_metadata"]),
+            recording_id=_id(root.attrs["recording_id"]),
+        )
+
+    def run_ids(self) -> tuple[str, ...]:
+        """Return the published run identifiers in append order."""
+        return tuple(self._root().attrs["run_ids"])
+
+    def append_run(self, run: AnalysisRun) -> None:
+        """Append a fully written run and update the index last."""
+        if not isinstance(run, AnalysisRun):
+            raise TypeError("Expected a native AnalysisRun")
+        root = self._root("r+")
+        run_id = _id(run.run_id)
+        if run.file.recording_id != root.attrs["recording_id"]:
+            raise ValueError("Analysis run belongs to another recording")
+        run_ids = root.attrs["run_ids"]
+        if run_id in run_ids:
+            raise FileExistsError(run_id)
+        destination = self.path / "sanpy2" / "analysis" / "runs" / run_id
+        if destination.exists():
+            raise FileExistsError(destination)
+        # Publication indexes every run. Check existing schemas before writing.
+        for previous in run_ids:
+            self._run_group(root, previous)
+        self._validate_links(root, run)
+        rows = analysis_rows(run)
+        directory = f"sanpy2/schemas/v{_RESULT_VERSION}/native"
+        _write_schemas(self.path / directory, _NATIVE_SCHEMAS)
+        with TemporaryDirectory(dir=self.path.parent) as tmp:
+            stage = Path(tmp) / run_id
+            group = zarr.open_group(str(stage), mode="w", zarr_format=3)
+            attrs = _NativeAttributes(
+                **run.model_dump(exclude=set(rows)), engine="native",
+                results_schema_version=_RESULT_VERSION,
+                schemas={name: f"{directory}/{name}.json" for name in _NATIVE_SCHEMAS},
+            )
+            group.attrs.update(attrs.model_dump(mode="json"))
+            tables = stage / "tables"
+            tables.mkdir()
+            for name, model in ROW_MODELS.items():
+                _csv_write(tables / f"{name}.csv", model, rows[name])
+            stage.rename(destination)
+            try:
+                root.attrs["run_ids"] = [*run_ids, run_id]
+                _publish_recording(self.path, root)
+            except Exception:
+                root.attrs["run_ids"] = run_ids
+                shutil.rmtree(destination)
+                raise
+
+    def read_run(self, run_id: str) -> AnalysisRun:
+        """Read a published run and validate its metadata, CSV, and row links."""
+        root = self._root()
+        attrs = self._run_group(root, run_id).attrs.asdict()
+        attrs.pop("results_schema_version")
+        attrs.pop("schemas")
+        attrs.pop("engine")
+        tables = self.path / "sanpy2" / "analysis" / "runs" / run_id / "tables"
+        outputs = {name: _csv_read(tables / f"{name}.csv", model) for name, model in ROW_MODELS.items()}
+        run = restore_run(RunMetadata.model_validate(attrs), **outputs)
+        if run.run_id != run_id or run.file.recording_id != root.attrs["recording_id"]:
+            raise ValueError("Run identifiers do not match the native store")
+        self._validate_links(root, run)
+        return run
+
+    @staticmethod
+    def _validate_links(root, run: AnalysisRun) -> None:
+        sweep_ids = root.attrs["sweep_ids"]
+        results = {row.sweep_id: row for row in run.sweeps}
+        if len(results) != len(run.sweeps) or set(results) != set(sweep_ids):
+            raise ValueError("Run must contain one result per recording sweep")
+        groups = root["sanpy2/recording"]["sweeps"]
+        epochs = {sweep_id: EpochTable.model_validate(groups[str(sweep_id)].attrs["epochs"])
+                  for sweep_id in sweep_ids}
+        if run.provenance.source != SourceProvenance.model_validate(root["sanpy2/recording"].attrs["source"]):
+            raise ValueError("Run source differs from recording")
+        if list(results) != list(sweep_ids):
+            raise ValueError("Native sweep order differs from recording")
+        for sweep in run.sweeps:
+            if sweep.fi is not None:
+                step = sweep.fi
+                pulse = epochs[sweep.sweep_id].epoch_at(step.start_s)
+                if pulse is None or (pulse.role, pulse.epoch_id, pulse.start_s, pulse.stop_s) != (
+                        EpochRole.STIM, step.epoch_id, step.start_s, step.stop_s):
+                    raise ValueError("FI step references an invalid stimulus")
+            if sweep.qc is not None and sweep.qc.window_source == "baseline":
+                intervals = epochs[sweep.sweep_id].epochs
+                for side, epoch in (("pre", intervals[0]), ("post", intervals[-1])):
+                    epoch_id = getattr(sweep.qc, f"{side}_epoch_id")
+                    start = getattr(sweep.qc, f"{side}_start_s")
+                    stop = getattr(sweep.qc, f"{side}_stop_s")
+                    if epoch_id is not None and (epoch.epoch_id != epoch_id or epoch.role != EpochRole.BASELINE):
+                        raise ValueError("QC references an invalid baseline")
+                    if start is not None and (epoch_id is None or stop is None
+                                              or not epoch.start_s <= start < stop <= epoch.stop_s):
+                        raise ValueError("QC window outside its baseline")
+            for result in (sweep.seal_test, sweep.stim_passive):
+                if result is None:
+                    continue
+                pulse = epochs[sweep.sweep_id].epoch_at(result.pulse_start_s)
+                if pulse is None or (pulse.role, pulse.epoch_id, pulse.start_s, pulse.stop_s) != (
+                        result.role, result.epoch_id, result.pulse_start_s, result.pulse_stop_s):
+                    raise ValueError("Passive measurement references an invalid pulse")
+            for spike in sweep.spikes or ():
+                epoch = epochs[sweep.sweep_id].epoch_at(spike.threshold_s)
+                if epoch is None or (epoch.epoch_id, epoch.role) != (spike.epoch_id, spike.epoch_role):
+                    raise ValueError("Spike references an invalid onset epoch")

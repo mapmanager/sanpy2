@@ -1,0 +1,119 @@
+"""Exercise browser discovery and selected-run access with real local stores."""
+
+import json
+from pathlib import Path
+
+import jsonschema
+import numpy as np
+from pyabf.abfWriter import writeABF1
+import pytest
+import zarr
+
+from sanpy2.analysis.batch import CollectionAnalyzer
+from sanpy2.collection import RecordingCollection, SavedCollection
+
+
+def _json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_nwb_waveforms(tmp_path: Path) -> None:
+    """Read standalone NWB samples while keeping edits and results independent."""
+    from shutil import copyfile
+
+    source = tmp_path / "inputs"
+    source.mkdir()
+    fixture = Path(__file__).parent / "data/abf/20191009_0005.abf"
+    copyfile(fixture, source / fixture.name)
+    batch = tmp_path / "batch"
+    with pytest.warns(UserWarning, match="timezone"):
+        item, = CollectionAnalyzer().analyze(
+            RecordingCollection.from_folder(source), output_dir=batch,
+        )
+    assert item.error is None
+    collection = SavedCollection.open(batch)
+    row, = collection.to_table().rows
+    store = collection.store(row.recording_id)
+    index = _json(store.path / "sanpy2.json")
+    jsonschema.validate(index, _json(store.path / index["schema_path"]))
+    assert index["waveform_backend"] == "nwb"
+    assert all(not sweep["arrays"] for sweep in index["sweeps"])
+    path = store.path / index["nwb_path"]
+    original = path.read_bytes()
+    store.update_metadata(animal_id="007", condition="baseline")
+    collection.refresh()
+    assert path.read_bytes() == original
+    assert collection.read_run(row.recording_id) == item.run
+    recording = collection.read_recording(row.recording_id)
+    assert recording.metadata.animal_id == "007"
+    assert recording.source == item.source
+    assert recording.sweeps[0].nwb_source is None
+    assert recording.sweeps[0].epochs.epochs
+    zarr.open_group(store.path, mode="r+").attrs["nwb_identifier"] = "other"
+    with pytest.raises(ValueError, match="identifier"):
+        store.read_recording()
+
+
+def test_plain_save_failure_is_atomic(tmp_path: Path) -> None:
+    """A failed plain export leaves no incomplete catalog."""
+    (tmp_path / "bad.abf").write_bytes(b"broken")
+    target = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="bad.abf"):
+        RecordingCollection.from_folder(tmp_path).save(target)
+    assert not target.exists()
+
+
+def test_runner_layouts(tmp_path: Path) -> None:
+    """Keep manuscript edits isolated across runners, refreshes and reopen."""
+    from sanpy2.nicepool import get_default_layout
+
+    writeABF1(np.zeros((2, 1600)), str(tmp_path / "quiet.abf"), 10_000, units="mV")
+    catalog = RecordingCollection.from_folder(tmp_path)
+    state = catalog.get_nicepool_layout("spikes")
+    state["plots"][0]["preFilters"] = {"sweep_id": 1}
+    assert catalog.get_nicepool_layout("spikes") == get_default_layout("spikes")
+    catalog.update_nicepool_layout("spikes", state)
+    state["plots"][0]["pointSize"] = 14
+    root = tmp_path / "batch"
+    item, = CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr")
+    assert item.error is None
+    saved = SavedCollection.open(root)
+    tables = _json(root / "sanpy2.json")["tables"]
+    for name in ("file", "sweeps", "spikes", "epochs", "passive"):
+        link = tables[f"pooled_{name}"]
+        assert _json(root / link["nicepool_state_path"]) == saved.get_nicepool_layout(name)
+    assert saved.get_nicepool_layout("spikes") == catalog.get_nicepool_layout("spikes") != state
+    assert saved.get_nicepool_layout("sweeps")["plots"][0]["yColumn"] == "spike_count"
+    saved.update_nicepool_layout("spikes", state)
+    saved.refresh()
+    assert SavedCollection.open(root).get_nicepool_layout("spikes") == state
+    with pytest.raises(ValueError):
+        saved.update_nicepool_layout("../bad", state)
+    with pytest.raises(ValueError):
+        catalog.update_nicepool_layout("file", {})
+
+
+def test_native_workspace_contract() -> None:
+    """Keep four valid NicePool slots even in a single visible panel."""
+    from sanpy2.nicepool.layouts import get_default_layout
+
+    assert all(p["preFilters"] == {"role": "seal_test"} for p in get_default_layout("passive")["plots"])
+    assert all(p["groupColumn"] == "item_id" for p in get_default_layout("fi")["plots"])
+    assert get_default_layout("fi_steps")["plots"][3]["yColumn"] == "first_second_frequency_ratio"
+    layout = get_default_layout("sweeps")
+    assert layout["layout"] == "1x1"
+    layout["plots"].pop()
+    with pytest.raises(ValueError, match="four plots"):
+        RecordingCollection.from_folder(Path(__file__).parent / "data/abf").update_nicepool_layout("sweeps", layout)
+
+
+def test_passive_default_filter() -> None:
+    """Keep stimulus-only datasets visible and prefer seal tests when present."""
+    from sanpy2.nicepool.layouts import DefaultLayout
+
+    for roles in (["stim"], ["stim", "seal_test"]):
+        layout = DefaultLayout("passive")
+        for role in roles:
+            layout.observe({"role": role})
+        expected = {"role": "seal_test"} if "seal_test" in roles else {}
+        assert all(plot["preFilters"] == expected for plot in layout.resolve()["plots"])

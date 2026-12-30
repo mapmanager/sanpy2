@@ -1,0 +1,265 @@
+"""Explore native detections with linked Plotly time axes."""
+
+from collections.abc import Sequence
+
+import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+from sanpy2.native_analysis.filtering import filter_voltage
+from sanpy2.native_analysis.parameters import DetectionParameters
+from sanpy2.native_analysis.plotting.data import (
+    DETAIL, STACK, Events, SweepEvents, Window, _plot_run, _stack, _window, iter_overlays,
+)
+from sanpy2.native_analysis.plotting._fi import curve_series, step_series
+from sanpy2.native_analysis.plotting._passive import passive_series
+from sanpy2.native_analysis.plotting._qc import COLORS, View, qc_data, visible_samples
+from sanpy2.native_analysis.settings import PassiveRole
+from sanpy2.native_analysis.run import AnalysisRun
+from sanpy2.recording import Recording, Trace
+
+_BLUE = "#2563ac"
+_ORANGE = "#e68011"
+
+
+def plot_detection(trace: Trace, events: Events, params: DetectionParameters, *,
+                   time_range_s: Window = None, features: Sequence[str] = DETAIL) -> go.Figure:
+    """Inspect voltage and derivative with synchronized horizontal zoom.
+
+    Args:
+        trace: Raw sweep voltage.
+        events: Events detected on this trace.
+        params: Settings used to detect the events.
+        time_range_s: Optional inclusive display interval in seconds.
+        features: Result fields to draw using their plot metadata.
+
+    Returns:
+        Interactive figure with sample-aligned onsets and peaks.
+
+    Raises:
+        ValueError: Invalid interval, feature or filter.
+    """
+    t = trace.time_s
+    mv = filter_voltage(trace, params)
+    dvdt = np.gradient(mv, t) / 1000
+    window = _window(trace, time_range_s)
+    fig = make_subplots(rows=2, shared_xaxes=True, vertical_spacing=.06)
+    filtered = params.filter_method != "none"
+    for row, values in enumerate((mv, dvdt), start=1):
+        if filtered:
+            raw = trace.values if row == 1 else np.gradient(trace.values, t) / 1000
+            fig.add_trace(go.Scattergl(x=t[window], y=raw[window], mode="lines", name="Raw", line_color="#adb5bd",
+                                       legendgroup="raw", showlegend=row == 1), row=row, col=1)
+        fig.add_trace(go.Scattergl(x=t[window], y=values[window], mode="lines", line_color=_BLUE,
+                                   name=params.filter_method if filtered else "Raw",
+                                   legendgroup="signal", showlegend=row == 1), row=row, col=1)
+    for plot, label, color, x, y in iter_overlays(events, features, time_range_s):
+        row = 1 if plot.signal == "vm" else 2
+        fig.add_trace(go.Scattergl(
+            x=x, y=y, mode="markers" if plot.geometry == "point" else "lines",
+            name=label, marker=dict(color=color, size=8), line=dict(color=color, width=3),
+            legendgroup=label, showlegend=row == 1,
+        ), row=row, col=1)
+    fig.add_hline(y=params.dvdt_threshold, row=2, col=1, line_dash="dash", line_color=_ORANGE)
+    fig.update_yaxes(title_text="Vm (mV)", row=1, col=1)
+    fig.update_yaxes(title_text="dV/dt (mV/ms)", row=2, col=1)
+    fig.update_xaxes(title_text="Time (s)", row=2, col=1)
+    fig.update_layout(template="plotly_white", height=680, dragmode="zoom")
+    return fig
+
+
+def plot_sweeps(recording: Recording, events: SweepEvents, params: DetectionParameters,
+                *, offset_mv: float = 100, time_range_s: Window = None,
+                features: Sequence[str] = STACK) -> go.Figure:
+    """Plot successive analyzed sweeps with offsets and unshifted voltage on hover.
+
+    Args:
+        recording: Source sweeps in display order.
+        events: Detected spikes keyed by sweep ID, including empty tuples.
+        params: Settings used to detect the events.
+        offset_mv: Display increment per sweep in mV.
+        time_range_s: Optional inclusive display interval in seconds.
+        features: Result fields to draw using their plot metadata.
+
+    Returns:
+        Interactive figure with the first sweep at its original voltage.
+
+    Raises:
+        KeyError: A sweep ID is missing from events.
+        ValueError: Invalid interval, feature or filter.
+    """
+    fig = go.Figure()
+    ticks, labels = [], []
+    for sid, shift, t, mv, spikes in _stack(recording, events, params, offset_mv, time_range_s):
+        ticks.append(mv[0] + shift)
+        labels.append(str(sid))
+        series = [("Vm", _BLUE, t, mv, "lines")]
+        for plot, label, color, x, y in iter_overlays(spikes, features, time_range_s, vm_only=True):
+            series.append((label, color, x, y, "markers" if plot.geometry == "point" else "lines"))
+        for name, color, x, y, mode in series:
+            fig.add_trace(go.Scattergl(
+                x=x, y=y + shift, customdata=y, mode=mode, line=dict(color=color, width=1 if name == "Vm" else 3),
+                marker=dict(color=color, size=6), name=name, legendgroup=name, showlegend=len(labels) == 1,
+                hovertemplate=f"Sweep {sid} · {name}<br>" + "%{x:.5f} s · %{customdata:.2f} mV<extra></extra>",
+            ))
+    fig.update_yaxes(title_text="Sweep ID", tickvals=ticks, ticktext=labels)
+    fig.update_layout(template="plotly_white", height=max(500, 55 * len(labels)),
+                      xaxis_title="Time (s)", title=f"Vm · {offset_mv:g} mV per sweep")
+    return fig
+
+
+def plot_run(recording: Recording, run: AnalysisRun, sweep_id: int | None = None, *,
+             time_range_s: Window = None, features: Sequence[str] | None = None,
+             offset_mv: float = 100) -> go.Figure:
+    """View one sweep or stack all sweeps using the recorded detection settings.
+
+    Args:
+        recording: Original waveforms.
+        run: Native analysis of this recording.
+        sweep_id: Source identifier for detail, or None for all sweeps.
+        time_range_s: Inclusive display limits in seconds.
+        features: Optional feature names overriding the view defaults.
+        offset_mv: Vertical spacing in the stacked view.
+
+    Returns:
+        Figure with overlays from the selected run.
+
+    Raises:
+        KeyError: Unknown sweep.
+        ValueError: Mismatched recording, failed detection or invalid display options.
+    """
+    return _plot_run(recording, run, sweep_id, time_range_s, features, offset_mv,
+                     plot_detection, plot_sweeps)
+
+
+def plot_passive(recording: Recording, run: AnalysisRun, sweep_id: int,
+                 role: PassiveRole = "seal_test", *, residuals: bool = False) -> go.Figure:
+    """Plot a pulse, its measured windows and the stored fit without refitting.
+
+    Args:
+        recording: Source waveforms.
+        run: Analysis snapshot with passive measurements.
+        sweep_id: Source sweep identifier.
+        role: Pulse family, either seal_test or stim. Unmeasured pulses show raw data.
+        residuals: Show analysis Vm minus the fitted curve when a fit exists.
+
+    Returns:
+        Linked Vm and injected current panels with sweep-relative seconds.
+
+    Raises:
+        KeyError: Unknown sweep identifier.
+        ValueError: Missing or ambiguous pulse, or mismatched recording.
+    """
+    lines = list(passive_series(recording, run, sweep_id, role, residuals=residuals))
+    has_fit_error = any(line.row == 3 for line in lines)
+    heights = [3, 1, 1] if has_fit_error else [3, 1]
+    fig = make_subplots(rows=len(heights), cols=1, shared_xaxes=True, row_heights=heights, vertical_spacing=.06)
+    for line in lines:
+        fig.add_trace(go.Scatter(x=line.x, y=line.y, name=line.label, mode=line.mode,
+                                 marker=dict(color=line.color, size=8),
+                                 line=dict(color=line.color, width=2, dash="dash" if line.label == "Tau fit" else "solid")),
+                      row=line.row, col=1)
+    fig.update_yaxes(title_text="Vm (mV)", row=1, col=1)
+    fig.update_yaxes(title_text="Current (pA)", row=2, col=1)
+    if has_fit_error:
+        fig.add_hline(y=0, line_dash="dot", line_color="#748094", row=3, col=1)
+        fig.update_yaxes(title_text="Residual (mV)", row=3, col=1)
+    fig.update_xaxes(title_text="Time (s)", row=len(heights), col=1)
+    fig.update_layout(template="plotly_white", height=630 if has_fit_error else 520,
+                      dragmode="zoom", title=f"{role} · sweep {sweep_id}")
+    return fig
+
+
+def plot_qc(recording: Recording, run: AnalysisRun, sweep_id: int, *, view: View = "full") -> go.Figure:
+    """Plot raw voltage, current and stored QC statistics on shared time axes.
+
+    Args:
+        recording: Source recording.
+        run: Native snapshot with sweep QC.
+        sweep_id: Source sweep identifier.
+        view: Full sweep or a close-up of the pre or post window.
+
+    Returns:
+        Figure with shaded windows, dashed means and solid linear fits.
+
+    Raises:
+        KeyError: Unknown sweep ID.
+        ValueError: Missing QC result, unavailable view or inconsistent source.
+    """
+    sweep, windows = qc_data(recording, run, sweep_id, view)
+    rows = 1 if sweep.current is None else 2
+    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, row_heights=[3, 1][:rows])
+    for row, trace in enumerate((sweep.voltage, sweep.current), 1):
+        if trace is not None:
+            x, y = visible_samples(trace, view, windows)
+            fig.add_trace(go.Scattergl(x=x, y=y, mode="lines",
+                                       line=dict(color="#385778", width=1), showlegend=False), row=row, col=1)
+            fig.update_yaxes(title_text="Vm (mV)" if row == 1 else "Current (pA)", row=row, col=1)
+    for side, bounds, segments in windows:
+        color = COLORS[side]
+        fig.add_vrect(x0=bounds[0], x1=bounds[1], fillcolor=color, opacity=.1, line_width=0)
+        for label, y in segments.items():
+            fig.add_trace(go.Scatter(x=bounds, y=y, name=f"{side} {label}", mode="lines",
+                                     line=dict(color=color, width=2, dash="dash" if label == "Mean" else "solid")),
+                          row=1, col=1)
+    if view != "full":
+        fig.update_xaxes(range=windows[0].bounds)
+    fig.update_xaxes(title_text="Time (s)", row=rows, col=1)
+    fig.update_layout(title=f"Sweep {sweep_id} · {view}", template="plotly_white", height=480, dragmode="zoom")
+    return fig
+
+
+def plot_fi(run: AnalysisRun, *, sweep_id: int | None = None, show_intercept: bool = False) -> go.Figure:
+    """Plot firing rate against current increment, including silent responses.
+
+    Args:
+        run: Snapshot with FI results.
+        sweep_id: Optional sweep to highlight.
+        show_intercept: Extend the fitted line to its current-axis intercept.
+
+    Returns:
+        FI curve with the observed rheobase marked separately.
+
+    Raises:
+        ValueError: Missing FI analysis.
+        KeyError: Unknown sweep.
+    """
+    fig = go.Figure()
+    for line in curve_series(run, sweep_id, show_intercept):
+        fig.add_scatter(x=line.x, y=line.y, mode=line.mode, name=line.label,
+                        marker=dict(size=9, color=line.color),
+                        line=dict(color=line.color, dash="dash" if line.label == "Extrapolation" else "solid"))
+    if run.fi.observed_rheobase_pa is not None:
+        fig.add_vline(x=run.fi.observed_rheobase_pa, line_dash="dot", annotation_text="Rheobase")
+    fig.update_layout(template="plotly_white", height=360, xaxis_title="Current increment (pA)",
+                      yaxis_title="Step rate (Hz)", margin=dict(t=35, b=45))
+    return fig
+
+
+def plot_fi_step(recording: Recording, run: AnalysisRun, sweep_id: int) -> go.Figure:
+    """Link voltage, current and instantaneous frequency for one stimulus.
+
+    Args:
+        recording: Original recording.
+        run: Snapshot with FI results.
+        sweep_id: Source sweep to inspect.
+
+    Returns:
+        Three synchronized panels in sweep-relative seconds.
+
+    Raises:
+        KeyError: Unknown sweep.
+        ValueError: Mismatched source or missing step.
+    """
+    labels = ("Vm (mV)", "Current (pA)", "Instantaneous (Hz)")
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, row_heights=[3, 1, 2], vertical_spacing=.055)
+    for line in step_series(recording, run, sweep_id):
+        fig.add_scatter(x=line.x, y=line.y, mode=line.mode, name=line.label, line_color=line.color,
+                        marker_color=line.color, row=line.row, col=1)
+    step = run.get_sweep(sweep_id).fi
+    for i, label in enumerate(labels, 1):
+        fig.update_yaxes(title_text=label, row=i, col=1)
+    fig.add_vrect(x0=step.start_s, x1=step.stop_s, fillcolor="#00806b", opacity=.06, line_width=0)
+    fig.update_xaxes(title_text="Sweep time (s)", row=3, col=1)
+    fig.update_layout(template="plotly_white", title=f"Sweep {sweep_id} · {step.spike_count} spikes", height=540)
+    return fig

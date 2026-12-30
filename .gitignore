@@ -1,0 +1,43 @@
+tmp/
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+site/
+.ipynb_checkpoints/
+.DS_Store
+.env
+
+# Local environments, editor state and credentials
+.env.*
+!.env.example
+.venv-*/
+.vscode/
+.idea/
+*.swp
+*.log
+*.pem
+*.key
+.coverage.*
+node_modules/
+.vite/
+coverage/
+
+# Local recordings and generated analysis stores
+*.nwb
+*.zarr
+*.zarr.zip
+*.abf
+
+# Local project instructions and historical design notes
+/AGENTS.md
+/docs/nwb-extension-proposal.md
+/docs/roadmaps/nbx-roadmap.md
