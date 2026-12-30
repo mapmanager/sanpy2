@@ -116,7 +116,9 @@ def test_cg562_launcher_reuses_export(tmp_path: Path) -> None:
     from runpy import run_path
 
     script = Path(__file__).resolve().parents[1] / "scripts/native_analysis/browse_cg562.py"
-    export = run_path(str(script))["export_collection"]
+    launcher = run_path(str(script))
+    assert launcher["BROWSER"] == script.parents[3] / "sanpy2-web"
+    export = launcher["export_collection"]
     source = tmp_path / "input"
     source.mkdir()
     target = tmp_path / "demo"

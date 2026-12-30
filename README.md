@@ -207,7 +207,7 @@ for a complete example.
 
 ## Browse CG562 in NicePool
 
-With the [native browser dependencies](examples/native-browser/README.md#build-once)
+With the browser dependencies in the sibling `sanpy2-web/` checkout
 installed, run this command from the repository root.
 
 ```sh
@@ -252,7 +252,7 @@ Registration and upload are outside this workflow.
 ## Explore further
 
 - [Notebook recipes](examples/notebooks/README.md)
-- [Open local collections in the static browser](examples/native-browser/README.md)
+- See the sibling `sanpy2-web/README.md` for opening local collections.
 - [Development workflows](docs/development-workflows.md)
 - [Backend design](docs/backend-design.md) and [native format](docs/native-zarr-layout.md)
 - [Scientific measurement definitions](docs/native-analysis.md)

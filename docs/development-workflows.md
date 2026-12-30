@@ -63,7 +63,7 @@ issues by group and code. Batch or detection failures fail validation.
 Loader exclusions and individual feature issues remain available for review.
 See `sanpy2/batch_report.csv` and `sanpy2/pooled/issues.csv` inside the
 export for individual cases. Open the collection in the
-[native browser](../examples/native-browser/README.md) to inspect waveforms.
+native browser in the sibling `sanpy2-web/` repository to inspect waveforms.
 Matching stored results establishes readback consistency. Scientific review
 of the inferred roles and measurements is a separate step.
 

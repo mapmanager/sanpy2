@@ -12,7 +12,7 @@ from sanpy2.analysis.batch import CollectionAnalyzer
 from sanpy2.collection import RecordingCollection, SavedCollection
 
 ROOT = Path(__file__).resolve().parents[2]
-BROWSER = ROOT / "examples/native-browser"
+BROWSER = ROOT.parent / "sanpy2-web"
 SOURCE = Path.home() / "data/nwb/001261-draft/sub-CG562"
 EXPORT = ROOT / "tmp/native_analysis/cg562-zarr"
 
@@ -63,6 +63,8 @@ def main() -> None:
     parser.add_argument("--no-open", action="store_true", help="Print the URL without launching a browser")
     parser.add_argument("--export-only", action="store_true", help="Prepare the notebook data without starting the browser")
     args = parser.parse_args()
+    if not args.export_only and not (BROWSER / "package.json").is_file():
+        parser.error(f"Expected the web app at {BROWSER}. Use --export-only to prepare data without it.")
     try:
         export_collection(SOURCE, EXPORT)
     except RuntimeError as exc:

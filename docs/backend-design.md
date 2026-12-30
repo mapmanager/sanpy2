@@ -17,7 +17,7 @@ each result and what changes when a recording is analyzed again.
 | `plotting`, `native_analysis.plotting`, `gui` | Display waveforms and results |
 
 The [notebooks](../examples/notebooks/README.md) and Python viewers use the
-same backend as scripts. The [TypeScript browser](../examples/native-browser/README.md)
+same backend as scripts. The standalone TypeScript browser in the sibling `sanpy2-web/` repository
 reads published collections. Only the [comparison notebook](#independent-spike-comparison)
 uses Allen IPFX. See [upstream references](upstream-references.md) for dependencies.
 

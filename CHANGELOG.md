@@ -43,7 +43,7 @@
 
 - Saved collection rows require a recording ID and a relative
   discovery path. The live selection key stays in memory. Added a
-  [static TypeScript browser](examples/native-browser/README.md) for
+  standalone TypeScript browser (`sanpy2-web`) for
   browsing summaries and plotting sweeps with saved spike thresholds.
 
 - Batch exports include a typed batch report, scientific collection CSV,

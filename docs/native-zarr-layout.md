@@ -64,7 +64,7 @@ include later standard metadata edits. Summary reads never open the NWB.
 | `sanpy2/analysis/runs/<run_id>/tables/*.csv` | UTF-8 CSV tables for file, sweeps, spikes, passive, and native QC, FI, FI steps and issues. A zero-row table still has headers. |
 | `sanpy2/schemas/` | Versioned JSON Schema documents generated from the Pydantic models. Run metadata identifies the schema for its detection parameters and each result table. |
 
-Each waveform array has its own length and uses the `sample` dimension. The time and value lengths within a signal must match. Separate per-sweep arrays handle variable-length sweeps without padding. Read dtype, dimensions, shape and chunk encoding from each Zarr array’s own metadata. Current arrays are both absent when the command is unavailable. Multiple runs can be appended by a single local writer. The [TypeScript example](../examples/native-browser/README.md) demonstrates a static HTTP reader.
+Each waveform array has its own length and uses the `sample` dimension. The time and value lengths within a signal must match. Separate per-sweep arrays handle variable-length sweeps without padding. Read dtype, dimensions, shape and chunk encoding from each Zarr array’s own metadata. Current arrays are both absent when the command is unavailable. Multiple runs can be appended by a single local writer. The standalone `sanpy2-web` application demonstrates a static HTTP reader.
 
 ## Discovery for static clients
 
