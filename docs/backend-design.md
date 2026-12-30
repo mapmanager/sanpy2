@@ -539,3 +539,10 @@ See `uv.lock` for the resolved PyNWB and HDMF versions. IPFX 2.1.2 declares
 PyNWB 3.1.2 exactly. The uv override deliberately bypasses this pin for
 the comparison notebook's array-based calls. Use uv for the comparison
 extra and verify the notebook on its bundled ABF and CG562 after upgrades.
+
+### Native NWB series identity
+
+The exporter returns the names and lengths of the series it actually writes.
+NativeStore saves these as sweep-level `nwb_waveforms` references. Original
+`nwb_source` provenance may describe a longer trace or a slice of a shared
+series and must never be used to locate the exported samples.

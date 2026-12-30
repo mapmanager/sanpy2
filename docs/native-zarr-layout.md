@@ -38,6 +38,10 @@ independent stores in `recordings/`. Resolve output paths from the batch root.
 
 For each recording, inspect `waveform_backend` in its own `sanpy2.json`.
 For `zarr`, follow the array links below. For `nwb`, arrays are empty.
+Read the required sweep attribute `nwb_waveforms`. Its `response` and
+`command` give the final series `name` and independent `sample_count` under
+acquisition and stimulus/presentation respectively. A missing stimulus is
+represented by a null command. Regenerate NWB stores lacking these references.
 Open `nwb_path` (recording.nwb), check its identifier against `nwb_identifier`
 and match intracellular recording row IDs to sweep IDs. Apply NWB conversion
 and offset before scaling volts to mV and amperes to pA. Subtract the response
