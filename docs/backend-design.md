@@ -319,6 +319,23 @@ The batch report describes attempts, including failed jobs. The collection
 summary describes saved recordings and their selected runs. These two
 indexes serve different purposes from the pooled measurement tables.
 
+### Local copies of a published Dandiset
+
+`RemoteDandiset.from_url(url).download_all(data_dir)` writes the published
+layout to `data_dir/<identifier>/`, including `dandiset.yaml` and `assets.yaml`.
+The remote cache used by `from_source(url, cache_root=...)` stays separate: it
+fetches single assets lazily and names them by asset ID.
+
+Each NWB file is verified against the SHA-256 in the published manifest.
+A repeated call keeps verified files and fetches the rest. It never overwrites
+a differing file or mixes versions. `dandiset.yaml` is written last.
+
+`from_local_dandiset()` uses `assets.yaml` from a released version to restore
+the DANDI download URL and asset ID. Remote and local ingest therefore record
+the same source. Loading checks the file size, not the SHA-256, so repeated
+opens stay fast. A size mismatch logs a warning and keeps the local path.
+Drafts can change on the archive and also keep the local path.
+
 ## Pooling
 
 `sanpy2.analysis.pooling` reuses the eight run tables and adds epochs

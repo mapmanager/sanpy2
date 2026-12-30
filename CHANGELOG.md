@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Download a complete published Dandiset with RemoteDandiset.download_all,
+  verified by SHA-256 and resumable. Local copies of a released version with
+  assets.yaml now record each DANDI asset URL and ID instead of a local path.
+
 - Retire the IPFX runtime, settings and tables. The optional comparison
   notebook calls Allen IPFX directly. Use native analysis for all saved runs.
 

@@ -1,6 +1,7 @@
 """Discover recordings without opening their waveforms until requested."""
 
 import json
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
@@ -21,10 +22,12 @@ from sanpy2.nicepool.layouts import CollectionLayouts, Layout
 from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, BatchReportRow, CollectionIndex, WaveformBackend, _publish_index
 from sanpy2.native import NativeStore
 from sanpy2.loaders.abf import AbfLoader
-from sanpy2.loaders.dandi import RemoteDandiset
+from sanpy2.loaders.dandi import ManifestAsset, RemoteDandiset, is_release, parse_manifest, published_source
 from sanpy2.loaders.nwb import NwbLoader
 from sanpy2.recording import DandiSource, ExperimentalMetadata, Recording, RecordingRow, SavedRecordingRow
 from sanpy2.tables import model_frame
+
+logger = logging.getLogger(__name__)
 
 
 class RecordingLoader(Protocol):
@@ -146,6 +149,7 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     dandiset_metadata: tuple[str | None, str | None] | None = None
     _remote: RemoteDandiset | None = field(default=None, repr=False)
     _source_url: str | None = None
+    _manifest: dict[PurePosixPath, ManifestAsset] = field(default_factory=dict, repr=False, compare=False)
     _visibility: dict[str, bool] = field(default_factory=dict, init=False, compare=False)
     _layouts: dict[str, Layout] = field(default_factory=dict, init=False, compare=False, repr=False)
     _overrides: dict[tuple[Path, int], dict[str, str | None]] = field(
@@ -316,7 +320,20 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
 
     @classmethod
     def from_local_dandiset(cls, root: Path) -> "RecordingCollection":
-        """Catalog NWB files recursively in a local Dandiset directory."""
+        """Catalog NWB files recursively in a local Dandiset directory.
+
+        A released version with its assets.yaml restores each file's archive
+        URL and asset ID, so recordings refer to DANDI instead of the local copy.
+
+        Args:
+            root: Directory containing the NWB files and any DANDI metadata.
+
+        Returns:
+            Catalog of local files sorted by relative path.
+
+        Raises:
+            ValueError: If dandiset.yaml or a released assets.yaml is invalid.
+        """
         root = Path(root).resolve(strict=True)
         registry = LoaderRegistry({".nwb": NwbLoader()})
         entries = tuple(sorted(path.relative_to(root) for path in root.rglob("*")
@@ -330,7 +347,11 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
             identifier = identifier.get("value")
         identifier = identifier.removeprefix("DANDI:") if isinstance(identifier, str) else None
         version = metadata.get("version")
-        return cls(root, entries, registry, (identifier, version if isinstance(version, str) else None))
+        version = version if isinstance(version, str) else None
+        manifest_path = root / "assets.yaml"
+        manifest = parse_manifest(manifest_path.read_bytes()) if (
+            identifier and is_release(version) and manifest_path.is_file()) else {}
+        return cls(root, entries, registry, (identifier, version), _manifest=manifest)
 
     def open(self, entry: Path) -> Recording:
         """Open a discovered relative path without scanning other files."""
@@ -346,6 +367,12 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
 
     def _with_dandiset(self, recording: Recording, entry: Path) -> Recording:
         dandiset_id, version = self.dandiset_metadata
+        published = self._manifest.get(PurePosixPath(entry))
+        if published is not None:
+            if (self.root / entry).stat().st_size == published.asset.size:
+                url, data = published_source(dandiset_id, version, published.asset)
+                return replace(recording, source=recording.source.model_copy(update={"locator": url, "dandi": data}))
+            logger.warning("%s: size differs from the published asset, keeping the local source path", entry)
         data = DandiSource(dandiset_id=dandiset_id, version=version, asset_path=entry.as_posix())
         return replace(recording, source=recording.source.model_copy(update={"dandi": data}))
 

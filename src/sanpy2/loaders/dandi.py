@@ -1,7 +1,10 @@
 """Discover public DANDI assets and open selected NWB files through PyNWB."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+import hashlib
 import json
+import logging
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -10,12 +13,55 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 from uuid import UUID
 
+import yaml
+
 from sanpy2.loaders.nwb import NwbLoader
 from sanpy2.recording import DandiSource, Recording
 
+logger = logging.getLogger(__name__)
+
 _API = "https://api.dandiarchive.org"
+_MANIFESTS = "https://dandiarchive.s3.amazonaws.com/dandisets"
 _RELEASE = re.compile(r"\d+\.\d+\.\d+")
 _WEB_PATH = re.compile(r"/dandiset/(\d{6})/([\d.]+)/?")
+
+
+def _assets_url(dandiset_id: str, version: str) -> str:
+    return f"{_API}/api/dandisets/{dandiset_id}/versions/{version}/assets/"
+
+
+def _nwb_path(raw_path: str) -> PurePosixPath | None:
+    """Return a safe relative NWB path, or None for other asset types."""
+    path = PurePosixPath(raw_path)
+    if path.suffix.lower() != ".nwb":
+        return None
+    if path.is_absolute() or ".." in path.parts or path.as_posix() != raw_path:
+        raise ValueError(f"Invalid DANDI asset path: {raw_path!r}")
+    return path
+
+
+def _fetch(url: str, destination: Path, size: int, sha256: str | None = None) -> None:
+    """Stage a download beside its destination and publish it once verified."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=destination.parent, delete=False) as staged:
+        temporary = Path(staged.name)
+        try:
+            with urlopen(url, timeout=30) as response:
+                shutil.copyfileobj(response, staged)
+            staged.flush()
+            if staged.tell() != size:
+                raise OSError(f"DANDI asset byte count differs from the catalog: {url}")
+            staged.close()
+            if sha256 is not None and _sha256(temporary) != sha256:
+                raise OSError(f"DANDI asset checksum differs from the manifest: {url}")
+            temporary.replace(destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 @dataclass(frozen=True)
@@ -25,6 +71,74 @@ class DandiAsset:
     asset_id: UUID
     path: PurePosixPath
     size: int
+
+
+@dataclass(frozen=True)
+class ManifestAsset:
+    """Describe one published NWB asset listed in a Dandiset's assets.yaml."""
+
+    asset: DandiAsset
+    sha256: str
+
+
+def parse_manifest(content: bytes) -> dict[PurePosixPath, ManifestAsset]:
+    """Index the NWB assets of an assets.yaml document by relative path.
+
+    Args:
+        content: Raw YAML published by DANDI or written by its client.
+
+    Returns:
+        Published identity, size and SHA-256 for each NWB asset.
+
+    Raises:
+        ValueError: If the document is not a valid asset manifest.
+    """
+    # The C parser is much faster but absent from some PyYAML builds.
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    try:
+        assets = {}
+        for item in yaml.load(content, Loader=loader):
+            path = _nwb_path(item["path"])
+            if path is None:
+                continue
+            if path in assets:
+                raise ValueError(f"duplicate path {path}")
+            asset = DandiAsset(UUID(item["identifier"]), path, int(item["contentSize"]))
+            assets[path] = ManifestAsset(asset, item["digest"]["dandi:sha2-256"])
+    except (yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid DANDI asset manifest: {exc}") from exc
+    return assets
+
+
+def published_source(dandiset_id: str, version: str, asset: DandiAsset) -> tuple[str, DandiSource]:
+    """Return the stable download URL and archive identity of a published asset.
+
+    Args:
+        dandiset_id: Six-digit Dandiset identifier.
+        version: Released version.
+        asset: Asset belonging to that version.
+
+    Returns:
+        Download URL and provenance, independent of any local copy.
+    """
+    return f"{_assets_url(dandiset_id, version)}{asset.asset_id}/download/", DandiSource(
+        dandiset_id=dandiset_id, version=version, asset_path=asset.path.as_posix(),
+        asset_id=str(asset.asset_id),
+    )
+
+
+def is_release(version: str | None) -> bool:
+    """Return whether a version names an immutable published release."""
+    return version is not None and _RELEASE.fullmatch(version) is not None
+
+
+@dataclass(frozen=True)
+class DandisetDownload:
+    """Locate a complete local Dandiset and count transferred and reused files."""
+
+    root: Path
+    downloaded: int
+    reused: int
 
 
 @dataclass(frozen=True)
@@ -61,7 +175,7 @@ class RemoteDandiset:
 
     @property
     def _assets_url(self) -> str:
-        return f"{_API}/api/dandisets/{self.dandiset_id}/versions/{self.version}/assets/"
+        return _assets_url(self.dandiset_id, self.version)
 
     @classmethod
     def from_url(cls, url: str) -> "RemoteDandiset":
@@ -81,7 +195,7 @@ class RemoteDandiset:
         if parsed.scheme != "https" or parsed.netloc != "dandiarchive.org" or not match:
             raise ValueError("Use a versioned URL such as https://dandiarchive.org/dandiset/001261/0.250917.2023")
         identifier, version = match.groups()
-        if not _RELEASE.fullmatch(version):
+        if not is_release(version):
             raise ValueError("A published Dandiset version is required")
         catalog = cls(identifier, version, ())
         assets = []
@@ -95,12 +209,9 @@ class RemoteDandiset:
             with urlopen(page_url, timeout=30) as response:
                 page = json.load(response)
             for item in page["results"]:
-                raw_path = item["path"]
-                path = PurePosixPath(raw_path)
-                if path.suffix.lower() != ".nwb":
+                path = _nwb_path(item["path"])
+                if path is None:
                     continue
-                if path.is_absolute() or ".." in path.parts or path.as_posix() != raw_path:
-                    raise ValueError(f"Invalid DANDI asset path: {raw_path!r}")
                 size = item["size"]
                 if type(size) is not int or size <= 0:
                     raise ValueError(f"Invalid DANDI asset size: {size!r}")
@@ -127,28 +238,106 @@ class RemoteDandiset:
         asset = next((asset for asset in self.assets if asset.path == asset_path), None)
         if asset is None:
             raise KeyError(asset_path)
-        download_url = f"{self._assets_url}{asset.asset_id}/download/"
+        download_url, dandi = published_source(self.dandiset_id, self.version, asset)
         destination = Path(cache_root).resolve() / self.dandiset_id / self.version / f"{asset.asset_id}.nwb"
         cache_hit = destination.is_file() and destination.stat().st_size == asset.size
         if not cache_hit:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            with NamedTemporaryFile(dir=destination.parent, delete=False) as staged:
-                temporary = Path(staged.name)
-                try:
-                    with urlopen(download_url, timeout=30) as response:
-                        shutil.copyfileobj(response, staged)
-                    staged.flush()
-                    if staged.tell() != asset.size:
-                        raise OSError(f"DANDI asset byte count differs from the catalog: {asset.path}")
-                    staged.close()
-                    temporary.replace(destination)
-                finally:
-                    temporary.unlink(missing_ok=True)
-        dandi = DandiSource(
-            dandiset_id=self.dandiset_id, version=self.version, asset_path=asset.path.as_posix(),
-            asset_id=str(asset.asset_id),
-        )
+            _fetch(download_url, destination, asset.size)
         return CachedDandiAsset(destination, cache_hit, download_url, dandi)
+
+    def download_all(self, data_dir: str | Path, *, workers: int = 4) -> DandisetDownload:
+        """Download every NWB asset into a standard local Dandiset directory.
+
+        Files keep their published paths beside dandiset.yaml and assets.yaml.
+        Each file is checked against its published SHA-256. Call again after an
+        interruption to verify and keep complete files and fetch the rest.
+        Existing files are never overwritten. dandiset.yaml is written last,
+        so its presence marks a complete new download.
+
+        Args:
+            data_dir: Parent of the Dandiset directory, which is named by its
+                six-digit identifier.
+            workers: Number of concurrent transfers.
+
+        Returns:
+            Dandiset directory for RecordingCollection.from_local_dandiset(),
+            with the number of files downloaded and reused.
+
+        Raises:
+            ValueError: If the worker count or manifest is invalid, or the
+                directory holds another version or unlisted NWB files.
+            FileExistsError: If a local file differs from its published asset.
+            OSError: If a transfer fails or does not match the manifest.
+        """
+        if workers < 1:
+            raise ValueError("workers must be at least one")
+        root = Path(data_dir).expanduser().resolve() / self.dandiset_id
+        metadata, manifest_content = self._metadata("dandiset.yaml"), self._metadata("assets.yaml")
+        self._check_version(metadata)
+        manifest = parse_manifest(manifest_content)
+        if {item.asset for item in manifest.values()} != set(self.assets):
+            raise ValueError("DANDI asset manifest differs from the catalog")
+
+        if (root / "dandiset.yaml").exists():
+            self._check_version((root / "dandiset.yaml").read_bytes())
+        if (root / "assets.yaml").exists() and parse_manifest((root / "assets.yaml").read_bytes()) != manifest:
+            raise ValueError(f"{root} holds a different asset manifest")
+        local = {PurePosixPath(path.relative_to(root)) for path in root.rglob("*")
+                 if path.suffix.lower() == ".nwb"}
+        if unlisted := sorted(local - manifest.keys()):
+            raise ValueError(f"{root} holds NWB files absent from this version, such as {unlisted[0]}")
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            matches = pool.map(lambda path: self._matches(root / path, manifest[path]), sorted(local))
+            for path, matched in zip(sorted(local), matches):
+                if not matched:
+                    raise FileExistsError(f"Local file differs from the published asset: {root / path}")
+
+        root.mkdir(parents=True, exist_ok=True)
+        self._write_new(root / "assets.yaml", manifest_content)
+        missing = [item for path, item in manifest.items() if path not in local]
+        pool = ThreadPoolExecutor(max_workers=workers)
+        try:
+            for count, path in enumerate(pool.map(lambda item: self._fetch_asset(root, item), missing), start=1):
+                logger.info("Downloaded %d of %d: %s", count, len(missing), path)
+        finally:
+            # A failed transfer stops the queue. Completed files remain reusable.
+            pool.shutdown(cancel_futures=True)
+        self._write_new(root / "dandiset.yaml", metadata)
+        return DandisetDownload(root, len(missing), len(local))
+
+    def _metadata(self, name: str) -> bytes:
+        with urlopen(f"{_MANIFESTS}/{self.dandiset_id}/{self.version}/{name}", timeout=30) as response:
+            return response.read()
+
+    def _check_version(self, content: bytes) -> None:
+        metadata = yaml.safe_load(content)
+        found = (metadata.get("identifier"), metadata.get("version")) if isinstance(metadata, dict) else None
+        if found != (f"DANDI:{self.dandiset_id}", self.version):
+            raise ValueError(f"Expected metadata for Dandiset {self.dandiset_id}/{self.version}, found {found}")
+
+    @staticmethod
+    def _matches(path: Path, item: ManifestAsset) -> bool:
+        return path.is_file() and path.stat().st_size == item.asset.size and _sha256(path) == item.sha256
+
+    def _fetch_asset(self, root: Path, item: ManifestAsset) -> PurePosixPath:
+        url, _ = published_source(self.dandiset_id, self.version, item.asset)
+        _fetch(url, root / item.asset.path, item.asset.size, item.sha256)
+        return item.asset.path
+
+    @staticmethod
+    def _write_new(path: Path, content: bytes) -> None:
+        """Publish a metadata file atomically, keeping a verified existing copy."""
+        if path.exists():
+            return
+        with NamedTemporaryFile(dir=path.parent, delete=False) as staged:
+            temporary = Path(staged.name)
+            try:
+                staged.write(content)
+                staged.close()
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
 
     def open(self, asset_path: PurePosixPath, cache_root: Path) -> Recording:
         """Download or reuse one asset, then open the local NWB file."""
