@@ -59,7 +59,7 @@ def passive_series(recording: Recording, run: AnalysisRun, sweep_id: int,
     run.check_recording(recording)
     slot = passive_slot(role)
     result = getattr(run.get_sweep(sweep_id), slot)
-    sweep = next(s for s in recording.sweeps if s.sweep_id == sweep_id)
+    sweep = recording.get_sweep(sweep_id)
     epoch = display_epoch(sweep, run, role)
     if epoch is None:
         raise ValueError(f"No unique {role} epoch for sweep {sweep_id}")

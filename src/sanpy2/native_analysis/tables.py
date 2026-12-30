@@ -5,6 +5,7 @@ issues become separate rows so diagnostics never multiply measurement rows.
 """
 
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
@@ -106,7 +107,7 @@ ROW_MODELS = {"fi": FiRow, "fi_steps": FiStepRow, "qc": QcRow,
 
 
 def analysis_rows(run: AnalysisRun) -> dict[str, list[Model]]:
-    """Flatten ownership once, leaving nested diagnostics out of scalar columns.
+    """Collect all native tables using the same projections as single-table reads.
 
     Args:
         run: Native recording analysis.
@@ -114,43 +115,69 @@ def analysis_rows(run: AnalysisRun) -> dict[str, list[Model]]:
     Returns:
         Typed scalar rows in recording, event and issue order.
     """
-    sweeps, spikes, passive, qc, fi_steps = [], [], [], [], []
-    fi = []
-    issues = [IssueRow(recording_id=run.recording_id, run_id=run.run_id, owner="run",
-                       sweep_id=None, spike_id=None, epoch_id=None, issue_id=index, **dict(issue))
-              for index, issue in enumerate(run.issues)]
-    if run.fi is not None:
-        fi.append(FiRow(recording_id=run.recording_id, run_id=run.run_id,
-                        **run.fi.model_dump(exclude={"issues"})))
-        for index, issue in enumerate(run.fi.issues):
-            issues.append(IssueRow(recording_id=run.recording_id, run_id=run.run_id, owner="fi",
-                                   sweep_id=None, spike_id=None, epoch_id=None, issue_id=index, **dict(issue)))
-    for sweep in run.sweeps:
-        ids = dict(recording_id=run.recording_id, run_id=run.run_id, sweep_id=sweep.sweep_id)
-        sweeps.append(SweepRow(**ids, detection_status=sweep.detection_status, spike_count=sweep.spike_count))
-        for item in (sweep, *(sweep.spikes or ()), sweep.seal_test, sweep.stim_passive, sweep.qc, sweep.fi):
-            if item is None:
-                continue
-            owner = "sweep"
-            if isinstance(item, RecordedSpike):
-                owner = "spike"
-                spikes.append(SpikeRow(**ids, **item.model_dump(exclude={"issues"})))
-            elif isinstance(item, FiStepResult):
-                owner = "fi_step"
-                fi_steps.append(FiStepRow(**ids, **item.model_dump(exclude={"issues"})))
-            elif isinstance(item, QcResult):
-                owner = "qc"
-                qc.append(QcRow(**ids, **item.model_dump(exclude={"issues"})))
-            elif isinstance(item, PassiveResult):
-                owner = "passive"
-                passive.append(PassiveRow(**ids, **item.model_dump(exclude={"issues"})))
-            for index, issue in enumerate(item.issues):
-                issues.append(IssueRow(**ids, **dict(issue), issue_id=index, owner=owner,
-                                       epoch_id=getattr(item, "epoch_id", None),
-                                       spike_id=getattr(item, "spike_id", None)))
-    summary = FileRow(run_id=run.run_id, **dict(run.file))
-    return {"fi": fi, "fi_steps": fi_steps,
-            "qc": qc, "file": [summary], "sweeps": sweeps, "spikes": spikes, "passive": passive, "issues": issues}
+    return {name: list(iter_rows(run, name)) for name in ROW_MODELS}
+
+
+def iter_rows(run: AnalysisRun, name: str, *, sweep_id: int | None = None) -> Iterator[Model]:
+    """Project only the requested table, preserving native row and issue order.
+
+    Args:
+        run: Native recording analysis.
+        name: Native result table name.
+        sweep_id: Optional source identifier. Scoped issues exclude run and FI summaries.
+
+    Yields:
+        Typed rows suitable for native export or interactive use.
+
+    Raises:
+        KeyError: Unknown table or sweep.
+        ValueError: A recording-wide table was requested for a single sweep.
+    """
+    model = ROW_MODELS[name]
+    if sweep_id is not None and name in ("file", "fi"):
+        raise ValueError(f"{name} is a recording-wide table")
+    identity = dict(recording_id=run.recording_id, run_id=run.run_id)
+    if name == "file":
+        yield FileRow(run_id=run.run_id, **dict(run.file))
+        return
+    if name == "fi":
+        if run.fi is not None:
+            yield FiRow(**identity, **run.fi.model_dump(exclude={"issues"}))
+        return
+    if name == "issues" and sweep_id is None:
+        for owner, result in (("run", run), ("fi", run.fi)):
+            if result is not None:
+                for index, issue in enumerate(result.issues):
+                    yield IssueRow(**identity, owner=owner, sweep_id=None, spike_id=None,
+                                   epoch_id=None, issue_id=index, **dict(issue))
+
+    sweeps = run.sweeps if sweep_id is None else (run.get_sweep(sweep_id),)
+    for sweep in sweeps:
+        ids = dict(**identity, sweep_id=sweep.sweep_id)
+        if name == "sweeps":
+            yield SweepRow(**ids, detection_status=sweep.detection_status, spike_count=sweep.spike_count)
+            continue
+        groups = {
+            "spikes": sweep.spikes or (),
+            "passive": (sweep.seal_test, sweep.stim_passive),
+            "qc": (sweep.qc,),
+            "fi_steps": (sweep.fi,),
+        }
+        if name != "issues":
+            for item in groups[name]:
+                if item is not None:
+                    yield model(**ids, **item.model_dump(exclude={"issues"}))
+            continue
+        for owner, items in (("sweep", (sweep,)), ("spike", groups["spikes"]),
+                             ("passive", groups["passive"]), ("qc", groups["qc"]),
+                             ("fi_step", groups["fi_steps"])):
+            for item in items:
+                if item is None:
+                    continue
+                for index, issue in enumerate(item.issues):
+                    yield IssueRow(**ids, **dict(issue), issue_id=index, owner=owner,
+                                   epoch_id=getattr(item, "epoch_id", None),
+                                   spike_id=getattr(item, "spike_id", None))
 
 
 def analysis_tables(run: AnalysisRun) -> AnalysisTables:

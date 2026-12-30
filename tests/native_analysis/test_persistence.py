@@ -115,3 +115,42 @@ def test_bad_owner_and_old_schema(recording, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Unsupported results schema"):
         store.read_metadata(run_id=run.run_id)
     assert store.read_recording().recording_id == recording.recording_id
+
+
+def test_interactive_access(recording: Recording, tmp_path: Path, monkeypatch) -> None:
+    """Read single-sweep rows and schemas with the same identities as native export."""
+    from sanpy2.collection import CollectionTable
+
+    assert recording.get_sweep(17) is recording.sweeps[0]
+    with pytest.raises(KeyError):
+        recording.get_sweep(0)
+    run = AnalysisSession(recording).analyze_spikes()
+    table = CollectionTable.from_recording(recording, run=run)
+    assert table.rows[0].item_id == "R000001"
+    assert table.rows[0].run_id == run.run_id
+    assert CollectionTable.from_recording(recording).rows[0].run_id is None
+    store = NativeStore(tmp_path / "native")
+    store.create(recording, waveform_backend="zarr")
+    store.append_run(run)
+    index = json.loads((store.path / "sanpy2.json").read_text())
+    links = index["runs"][0]["tables"]
+    for name, link in links.items():
+        assert run.get_schema(name) == json.loads((store.path / link["schema_path"]).read_text())
+        if name not in ("file", "fi"):
+            assert run.get_rows(name, sweep_id=17) == [r for r in run.get_rows(name) if r.sweep_id == 17]
+    assert run.get_rows("spikes", sweep_id=3) == []
+    with pytest.raises(KeyError):
+        run.get_rows("spikes", sweep_id=0)
+    with pytest.raises(KeyError):
+        run.get_rows("unknown")
+    with pytest.raises(ValueError, match="recording-wide"):
+        run.get_rows("file", sweep_id=17)
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("Metadata access read waveform samples")
+
+    monkeypatch.setattr(zarr.Array, "__getitem__", unexpected_read)
+    metadata = store.read_recording_metadata()
+    assert metadata.acquisition == recording.acquisition
+    assert metadata.source == recording.source
+    assert metadata.experimental_metadata == recording.metadata

@@ -2,11 +2,10 @@
 
 from collections.abc import Sequence
 
-import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from sanpy2.native_analysis.filtering import filter_voltage
+from sanpy2.native_analysis.filtering import compute_dvdt, filter_voltage
 from sanpy2.native_analysis.parameters import DetectionParameters
 from sanpy2.native_analysis.plotting.data import (
     DETAIL, STACK, Events, SweepEvents, Window, _plot_run, _stack, _window, iter_overlays,
@@ -41,13 +40,13 @@ def plot_detection(trace: Trace, events: Events, params: DetectionParameters, *,
     """
     t = trace.time_s
     mv = filter_voltage(trace, params)
-    dvdt = np.gradient(mv, t) / 1000
+    dvdt = compute_dvdt(trace, voltage_mv=mv)
     window = _window(trace, time_range_s)
     fig = make_subplots(rows=2, shared_xaxes=True, vertical_spacing=.06)
     filtered = params.filter_method != "none"
     for row, values in enumerate((mv, dvdt), start=1):
         if filtered:
-            raw = trace.values if row == 1 else np.gradient(trace.values, t) / 1000
+            raw = trace.values if row == 1 else compute_dvdt(trace)
             fig.add_trace(go.Scattergl(x=t[window], y=raw[window], mode="lines", name="Raw", line_color="#adb5bd",
                                        legendgroup="raw", showlegend=row == 1), row=row, col=1)
         fig.add_trace(go.Scattergl(x=t[window], y=values[window], mode="lines", line_color=_BLUE,

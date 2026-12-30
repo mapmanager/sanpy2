@@ -6,7 +6,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from sanpy2.native_analysis.features import _measure, _with_intervals
-from sanpy2.native_analysis.filtering import filter_voltage
+from sanpy2.native_analysis.filtering import compute_dvdt, filter_voltage
 from sanpy2.native_analysis.models import SpikeResult
 from sanpy2.native_analysis.parameters import DetectionParameters
 from sanpy2.recording import Trace
@@ -50,7 +50,7 @@ def detect_spikes(trace: Trace, parameters: DetectionParameters = DetectionParam
     """
     t = trace.time_s
     mv = filter_voltage(trace, parameters)
-    dvdt = np.gradient(mv, t) / 1000
+    dvdt = compute_dvdt(trace, voltage_mv=mv)
     accepted: list[tuple[int, int, int]] = []
     for onset, peak, upstroke in _dvdt_candidates(t, mv, dvdt, parameters):
         height = mv[peak] - mv[onset]

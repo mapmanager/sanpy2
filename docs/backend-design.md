@@ -52,6 +52,27 @@ only affects the viewer. Hidden columns remain available for analysis,
 persistence and full exports. Validated recording edits return a replacement
 object. Saved runs and historical settings stay immutable.
 
+### Interactive reads
+
+`Recording.get_sweep(id)` and `AnalysisRun.get_sweep(id)` use the source sweep
+identifier. `CollectionTable.from_recording(recording, run=run)` gives a loaded
+recording a one-row catalog without writing a collection. To inspect a saved
+recording without loading samples, use `NativeStore.read_recording_metadata()`
+for acquisition, source and experimental metadata. The existing
+`read_metadata()` returns a summary row.
+
+Detection and both Python plotting backends use
+`sanpy2.native_analysis.filtering.compute_dvdt(trace)` for mV/ms. Pass
+`voltage_mv=filter_voltage(trace, parameters)` to differentiate filtered
+samples on the same clock. The standalone Viewer computes the raw derivative
+locally. Neither waveform backend needs a stored derivative.
+
+`run.get_rows("spikes", sweep_id=17)` builds only the requested Pydantic rows.
+Use `row.model_dump(mode="json")` for scalar transport and
+`run.get_schema("spikes")` for the matching JSON Schema. Scoped issues include
+only owners on that sweep. The file and FI summary tables are recording-wide.
+Bulk DataFrames and native export use the same row definitions and projections.
+
 ## Loading and epoch inference
 
 Use `sanpy2.loading.load_recording(path)` to open a local ABF or NWB recording.

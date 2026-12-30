@@ -43,3 +43,15 @@ def test_parameters() -> None:
     with pytest.raises(ValueError):
         DetectionParameters(dvdt_threshold=0)
     assert DetectionParameters.model_json_schema()["properties"]["dvdt_threshold"]["units"] == "mV/ms"
+
+
+def test_dvdt_uses_trace_clock_and_prepared_voltage() -> None:
+    """Keep the original derivative definition on irregular and filtered signals."""
+    from sanpy2.native_analysis.filtering import compute_dvdt
+
+    trace = Trace(np.array([0., .001, .003, .004]), np.array([-60., 15., -20., 0.]))
+    mv = filter_voltage(trace, DetectionParameters(filter_method="median"))
+    np.testing.assert_array_equal(compute_dvdt(trace), np.gradient(trace.values, trace.time_s) / 1000)
+    np.testing.assert_array_equal(compute_dvdt(trace, voltage_mv=mv), np.gradient(mv, trace.time_s) / 1000)
+    with pytest.raises(ValueError, match="time axis"):
+        compute_dvdt(trace, voltage_mv=mv[:-1])

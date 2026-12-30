@@ -139,6 +139,6 @@ def _plot_run[Figure](recording: Recording, run: AnalysisRun, sweep_id: int | No
         return plot_sweeps(recording, {s.sweep_id: s.spikes for s in run.sweeps}, params,
                            offset_mv=offset_mv, time_range_s=time_range_s,
                            features=STACK if features is None else features)
-    trace = next(s.voltage for s in recording.sweeps if s.sweep_id == sweep_id)
+    trace = recording.get_sweep(sweep_id).voltage
     return plot_detection(trace, run.get_sweep(sweep_id).spikes, params, time_range_s=time_range_s,
                           features=DETAIL if features is None else features)

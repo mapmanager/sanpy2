@@ -247,6 +247,41 @@ class AnalysisRun(RunMetadata):
                           detection_excluded_count=sum(s.detection_status == "excluded" for s in self.sweeps),
                           spike_count=sum(counts) if counts else None)
 
+    def get_rows(self, name: str, *, sweep_id: int | None = None) -> list[Model]:
+        """Return typed native rows without constructing DataFrames or unrelated tables.
+
+        Args:
+            name: Native table name, for example "spikes" or "issues".
+            sweep_id: Optional source sweep ID. Scoped issues omit recording-wide issues.
+
+        Returns:
+            A list of Pydantic rows. Use row.model_dump(mode="json") for transport.
+
+        Raises:
+            KeyError: Unknown table or sweep.
+            ValueError: A sweep was supplied for the file or fi summary.
+        """
+        from sanpy2.native_analysis.tables import iter_rows
+
+        return list(iter_rows(self, name, sweep_id=sweep_id))
+
+    @staticmethod
+    def get_schema(name: str) -> dict[str, object]:
+        """Return the same JSON Schema used to export a native result table.
+
+        Args:
+            name: Native table name, even if the table currently has no rows.
+
+        Returns:
+            A fresh schema including units and plotting annotations.
+
+        Raises:
+            KeyError: Unknown table name.
+        """
+        from sanpy2.native_analysis.tables import ROW_MODELS
+
+        return ROW_MODELS[name].model_json_schema()
+
     def to_tables(self) -> "AnalysisTables":
         """Build independent pandas snapshots on demand."""
         from sanpy2.native_analysis.tables import analysis_tables

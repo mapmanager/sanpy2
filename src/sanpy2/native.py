@@ -8,6 +8,7 @@ from typing import Literal
 
 import zarr
 
+from sanpy2.schema import Model
 from sanpy2._storage import _csv_read, _csv_write, _write_schemas
 from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, ArrayLink, RecordingIndex, RunIndex, SweepIndex, TableLink, WaveformBackend, _publish_index
 from sanpy2.epochs import EpochRole, EpochTable
@@ -22,6 +23,14 @@ from sanpy2.recording import (
 
 _LAYOUT_VERSION = 2
 _RESULT_VERSION = 15
+
+
+class RecordingMetadata(Model):
+    """Full recording-level metadata, independent of sweep and analysis data."""
+
+    acquisition: AcquisitionMetadata
+    source: SourceProvenance
+    experimental_metadata: ExperimentalMetadata
 
 
 class _NativeAttributes(RunMetadata):
@@ -125,11 +134,9 @@ class NativeStore:
 
                 nwb_identifier = _write_nwb(recording, stage / "recording.nwb")
             data = payload.create_group("recording")
-            data.attrs.update({
-                "acquisition": recording.acquisition.model_dump(mode="json"),
-                "source": recording.source.model_dump(mode="json"),
-                "experimental_metadata": recording.metadata.model_dump(mode="json"),
-            })
+            metadata = RecordingMetadata(acquisition=recording.acquisition, source=recording.source,
+                                         experimental_metadata=recording.metadata)
+            data.attrs.update(metadata.model_dump(mode="json"))
             sweeps = data.create_group("sweeps")
             for sweep in recording.sweeps:
                 group = sweeps.create_group(str(sweep.sweep_id))
@@ -177,6 +184,23 @@ class NativeStore:
         root = self._root()
         groups = root["sanpy2/recording/sweeps"]
         return {i: EpochTable.model_validate(groups[str(i)].attrs["epochs"]) for i in root.attrs["sweep_ids"]}
+
+    def read_recording_metadata(self) -> RecordingMetadata:
+        """Read all three metadata sections without opening sweeps or NWB files.
+
+        Returns:
+            Validated recording attributes with the native section names.
+
+        Raises:
+            ValueError: The layout or metadata is invalid.
+            KeyError: A required group or metadata section is missing.
+        """
+        return self._recording_metadata(self._root()["sanpy2/recording"])
+
+    @staticmethod
+    def _recording_metadata(group: zarr.Group) -> RecordingMetadata:
+        """Extract only recording-level sections from an already open group."""
+        return RecordingMetadata.model_validate({key: group.attrs[key] for key in RecordingMetadata.model_fields})
 
     def read_metadata(self, *, run_id: str | None = None) -> RecordingRow:
         """Read metadata and optionally one published file result without waveforms."""
@@ -251,10 +275,10 @@ class NativeStore:
                 NwbSweepSource.model_validate(source) if source is not None else None,
                 SweepAcquisition.model_validate(group.attrs["sweep_acquisition"]),
             ))
+        metadata = self._recording_metadata(data)
         return Recording(
-            acquisition=AcquisitionMetadata.model_validate(data.attrs["acquisition"]),
-            source=SourceProvenance.model_validate(data.attrs["source"]), sweeps=tuple(sweeps),
-            metadata=ExperimentalMetadata.model_validate(data.attrs["experimental_metadata"]),
+            acquisition=metadata.acquisition, source=metadata.source, sweeps=tuple(sweeps),
+            metadata=metadata.experimental_metadata,
             recording_id=_id(root.attrs["recording_id"]),
         )
 

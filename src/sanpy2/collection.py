@@ -87,6 +87,23 @@ class CollectionTable:
 
     visibility: dict[str, bool] = field(default_factory=dict)
 
+    @classmethod
+    def from_recording(cls, recording: Recording, *, run: AnalysisRun | None = None) -> Self:
+        """Build a one-row catalog without saving or reopening the recording.
+
+        Args:
+            recording: An already loaded recording.
+            run: Optional analysis snapshot for its summary columns.
+
+        Returns:
+            A table with the same first item key as a recording collection.
+
+        Raises:
+            ValueError: The run belongs to another recording.
+        """
+        row = recording.to_row(run=run).model_copy(update={"item_id": item_key(0)})
+        return cls((row,))
+
     @property
     def column_schema(self) -> dict:
         """Return JSON Schema properties keyed by column name."""

@@ -67,3 +67,23 @@ def filter_voltage(trace: Trace, parameters: FilterSettings) -> NDArray[np.float
         raise ValueError(f"Butterworth cutoff must be below Nyquist ({nyquist:g} Hz)")
     sos = butter(2, parameters.lowpass_hz, fs=1 / interval, output="sos")
     return sosfiltfilt(sos, trace.values)
+
+
+def compute_dvdt(trace: Trace, *, voltage_mv: NDArray[np.float64] | None = None) -> NDArray[np.float64]:
+    """Differentiate raw or already filtered voltage on the original time axis.
+
+    Args:
+        trace: Voltage trace with timestamps in seconds.
+        voltage_mv: Optional sample-aligned output of filter_voltage(). Omit
+            for the raw derivative. Reusing filtered samples avoids a second pass.
+
+    Returns:
+        dV/dt in mV/ms with first-order endpoints, including on irregular grids.
+
+    Raises:
+        ValueError: Supplied voltage does not match the trace shape.
+    """
+    mv = trace.values if voltage_mv is None else voltage_mv
+    if mv.shape != trace.time_s.shape:
+        raise ValueError("Voltage must match the trace time axis")
+    return np.gradient(mv, trace.time_s) / 1000

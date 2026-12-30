@@ -3,13 +3,12 @@
 from collections.abc import Sequence
 
 import matplotlib.pyplot as plt
-import numpy as np
 from matplotlib.figure import Figure
 
 from sanpy2.native_analysis.plotting.data import (
     DETAIL, STACK, Events, SweepEvents, Window, _plot_run, _stack, _window, iter_overlays,
 )
-from sanpy2.native_analysis.filtering import filter_voltage
+from sanpy2.native_analysis.filtering import compute_dvdt, filter_voltage
 from sanpy2.native_analysis.parameters import DetectionParameters
 from sanpy2.native_analysis.plotting._fi import curve_series, step_series
 from sanpy2.native_analysis.plotting._passive import passive_series
@@ -38,12 +37,12 @@ def plot_detection(trace: Trace, events: Events, params: DetectionParameters, *,
     """
     t = trace.time_s
     mv = filter_voltage(trace, params)
-    dvdt = np.gradient(mv, t) / 1000
+    dvdt = compute_dvdt(trace, voltage_mv=mv)
     window = _window(trace, time_range_s)
     fig, (vm, derivative) = plt.subplots(2, sharex=True, figsize=(12, 7), layout="constrained")
     if params.filter_method != "none":
         vm.plot(t[window], trace.values[window], color="0.7", label="Raw")
-        derivative.plot(t[window], np.gradient(trace.values, t)[window] / 1000, color="0.7", label="Raw")
+        derivative.plot(t[window], compute_dvdt(trace)[window], color="0.7", label="Raw")
     label = "Raw" if params.filter_method == "none" else params.filter_method
     vm.plot(t[window], mv[window], label=label)
     vm.set_ylabel("Vm (mV)")

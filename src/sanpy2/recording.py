@@ -372,6 +372,22 @@ class Recording:
         if not self.sweeps or len({s.sweep_id for s in self.sweeps}) != len(self.sweeps):
             raise ValueError("Recording requires nonempty, uniquely identified sweeps")
 
+    def get_sweep(self, sweep_id: int) -> Sweep:
+        """Return a sweep by source identifier, independent of tuple position.
+
+        Args:
+            sweep_id: Identifier assigned by the recording source.
+
+        Returns:
+            The existing sweep, sharing its original arrays.
+
+        Raises:
+            KeyError: The recording has no sweep with this identifier.
+        """
+        for sweep in self.sweeps:
+            if sweep.sweep_id == sweep_id:
+                return sweep
+        raise KeyError(sweep_id)
 
     def __str__(self) -> str:
         """Summarize the source and sweep count without displaying arrays."""
