@@ -69,7 +69,7 @@ def _session(recording: Recording) -> NWBFile:
             del fields[key]
     subject = metadata.model_dump(include=set(SUBJECT_FIELDS), exclude_none=True)
     for name, value in (
-        ("subject_id", metadata.animal_id), ("species", a.species), ("description", a.subject_description),
+        ("subject_id", metadata.animal_id), ("description", a.subject_description),
         ("date_of_birth", a.date_of_birth), ("weight", a.weight),
         ("age__reference", a.age_reference if metadata.age else None),
     ):

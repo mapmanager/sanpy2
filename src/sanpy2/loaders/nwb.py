@@ -82,7 +82,7 @@ class NwbLoader:
             device_model_name=model.name if model else device.model_name,
             device_model_number=model.model_number if model else device.model_number,
             device_model_description=model.description if model else None,
-            species=getattr(subject, "species", None), weight=getattr(subject, "weight", None),
+            weight=getattr(subject, "weight", None),
             subject_description=getattr(subject, "description", None),
             date_of_birth=getattr(subject, "date_of_birth", None),
             age_reference=getattr(subject, "age__reference", None),

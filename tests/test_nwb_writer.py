@@ -29,10 +29,10 @@ def test_standalone_round_trip(tmp_path: Path) -> None:
          Sweep(21, Trace([0, .01], [-71, -70]), acquisition=SweepAcquisition(origin_s=4, izero=True))),
     ).update_acquisition(
         session_start_time=start, timestamps_reference_time=reference, session_description="paired",
-        species="Mus musculus", lab="L", keywords=("clamp",), device_name="amplifier",
+        lab="L", keywords=("clamp",), device_name="amplifier",
         device_model_name="A", device_manufacturer="Maker", device_serial_number="001",
         electrode_name="pipette", electrode_location="CA1", experimenter=("Researcher",),
-    ).update_metadata(animal_id="007", age="P4W", cell_id="03", sex="M")
+    ).update_metadata(animal_id="007", species="Mus musculus", age="P4W", cell_id="03", sex="M")
     path = tmp_path / "first.nwb"
     write_nwb(recording, path)
     assert not validate(path=path)
@@ -57,6 +57,7 @@ def test_standalone_round_trip(tmp_path: Path) -> None:
         write_nwb(recording, path)
     loaded = NwbLoader().open(path)
     assert loaded.metadata.cell_id is None
+    assert loaded.metadata.species == "Mus musculus"
     assert loaded.sweeps[1].current is None
     assert loaded.sweeps[0].acquisition.gain == 2
     assert loaded.acquisition.keywords == ("clamp",)

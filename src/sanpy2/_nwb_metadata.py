@@ -7,7 +7,7 @@ SESSION_FIELDS = (
     "related_publications", "notes", "data_collection", "surgery", "slices", "stimulus_notes",
     "pharmacology", "virus",
 )
-SUBJECT_FIELDS = ("age", "sex", "genotype", "strain")
+SUBJECT_FIELDS = ("species", "age", "sex", "genotype", "strain")
 RESPONSE_FIELDS = ("gain", "bias_current", "bridge_balance", "capacitance_compensation",
                    "stimulus_description", "description", "comments", "resolution")
 COMMAND_FIELDS = ("gain", "stimulus_description", "description", "comments", "resolution")

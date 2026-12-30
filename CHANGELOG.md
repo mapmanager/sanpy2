@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Move species from AcquisitionMetadata to ExperimentalMetadata, adding it to
+  the collection table and all pooled tables. Set it with update_metadata.
+  Regenerate saved collections and native stores for the new columns.
+
 - Download a complete published Dandiset with RemoteDandiset.download_all,
   verified by SHA-256 and resumable. Local copies of a released version with
   assets.yaml now record each DANDI asset URL and ID instead of a local path.

@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2026-12-29 18:02:26 UTC.
+Generated from the Pydantic models on 2026-12-30 21:37:56 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `467247bb7c9ffd21d62a575e4784938810c1b916` (working tree has changes).
+Git source `de3f7f08a17ceaf31bdbad264fa75951ea6a8e20` (working tree has changes).
 
 ## Field metadata
 
@@ -59,10 +59,14 @@ Store ordered, nonoverlapping sweep epochs and resolve time membership.
 
 User-editable annotations shared by all sweeps of one recording.
 
+These fields become columns in the collection and every pooled table. The
+NWB loader copies animal_id (from subject_id), species, age, sex, genotype
+and strain as reported. All other fields start as None and are set by the
+user. SanPy2 never infers a value from a path or free text.
+
 IDs are opaque labels. Within a dataset, identify a slice by animal and
 slice, and a cell by animal, slice and cell. Values may repeat across
-recordings. Condition and treatment are user-defined grouping labels.
-SanPy2 assigns no scientific interpretation and never infers them from paths.
+recordings. Condition and treatment label the experimental state.
 
 | Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,6 +78,7 @@ SanPy2 assigns no scientific interpretation and never infers them from paths.
 | user_1 | null | — | — | Grouping | True | Experimenter-defined recording label 1, no prescribed meaning. | `str \| None` |
 | user_2 | null | — | — | Grouping | True | Experimenter-defined recording label 2, no prescribed meaning. | `str \| None` |
 | user_3 | null | — | — | Grouping | True | Experimenter-defined recording label 3, no prescribed meaning. | `str \| None` |
+| species | null | — | — | Preparation | True | Reported subject species, e.g. Mus musculus. | `str \| None` |
 | age | null | — | — | Preparation | True | Age with units, as reported. | `str \| None` |
 | sex | null | — | — | Preparation | True | Reported sex. | `str \| None` |
 | genotype | null | — | — | Preparation | True | Reported genotype. | `str \| None` |
@@ -149,7 +154,6 @@ reference, when present, is the origin of all sweep offsets.
 | electrode_description | null | — | — | Hardware | True | Description of the electrode. | `str \| None` |
 | electrode_location | null | — | — | Hardware | True | Reported electrode location. | `str \| None` |
 | electrode_resistance | null | — | — | Hardware | True | Reported electrode resistance. | `str \| None` |
-| species | null | — | — | Subject | True | Subject species. | `str \| None` |
 | subject_description | null | — | — | Subject | True | Subject description. | `str \| None` |
 | date_of_birth | null | — | — | Subject | True | Subject birth date. | `pydantic.types.AwareDatetime \| None` |
 | weight | null | — | — | Subject | True | Reported subject weight with units. | `str \| None` |
@@ -235,6 +239,7 @@ Link a recording to its store and optional selected analysis.
 | user_1 | null | — | — | Grouping | True | Experimenter-defined recording label 1, no prescribed meaning. | `str \| None` |
 | user_2 | null | — | — | Grouping | True | Experimenter-defined recording label 2, no prescribed meaning. | `str \| None` |
 | user_3 | null | — | — | Grouping | True | Experimenter-defined recording label 3, no prescribed meaning. | `str \| None` |
+| species | null | — | — | Preparation | True | Reported subject species, e.g. Mus musculus. | `str \| None` |
 | age | null | — | — | Preparation | True | Age with units, as reported. | `str \| None` |
 | sex | null | — | — | Preparation | True | Reported sex. | `str \| None` |
 | genotype | null | — | — | Preparation | True | Reported genotype. | `str \| None` |
@@ -272,6 +277,7 @@ Describe a live catalog entry or a resolved recording before export.
 | user_1 | null | — | — | Grouping | True | Experimenter-defined recording label 1, no prescribed meaning. | `str \| None` |
 | user_2 | null | — | — | Grouping | True | Experimenter-defined recording label 2, no prescribed meaning. | `str \| None` |
 | user_3 | null | — | — | Grouping | True | Experimenter-defined recording label 3, no prescribed meaning. | `str \| None` |
+| species | null | — | — | Preparation | True | Reported subject species, e.g. Mus musculus. | `str \| None` |
 | age | null | — | — | Preparation | True | Age with units, as reported. | `str \| None` |
 | sex | null | — | — | Preparation | True | Reported sex. | `str \| None` |
 | genotype | null | — | — | Preparation | True | Reported genotype. | `str \| None` |
@@ -778,7 +784,8 @@ later epoch. FI and stimulus passive analysis use this assignment.
 | fast_ahp_hw50_rising_s | null | s | Fast AHP HW50 rising | Fast AHP | True | Interpolated Fast AHP HW50 rising crossing. | `float \| None` |
 | fast_ahp_hw50_s | null | s | Fast AHP HW50 | Fast AHP | True | Recovery minus descending half crossing time. | `float \| None` |
 | issues | [] | — | — | Quality | True | Feature diagnostics for this event. | `tuple[sanpy2.native_analysis.issues.AnalysisIssue, ...]` |
-| epoch_id | Required | — | — | Identity | True | Epoch containing the onset. | `int` |
+| epoch_id | Required | — | Onset epoch ID | Identity | True | Sweep-local ID of the epoch containing the spike threshold time (threshold_s). | `int` |
+| epoch_role | Required | — | Onset epoch role | Identity | True | Experimental role of the epoch containing threshold_s, even if the peak occurs later in another epoch. | `sanpy2.epochs.EpochRole` |
 
 ## SweepResult
 
@@ -970,7 +977,7 @@ DANDI attribution. Preserve additional standard fields such as affiliations.
 Local dataset description. Supply investigator-approved attribution and rights.
 
 Each recording supplies its own subject fields and acquisition time. A shared
-species may fill missing acquisition metadata without changing the recording.
+species may fill missing experimental metadata without changing the recording.
 Leave identifier unset for a new derivative, even when the source has an ID.
 
 | Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
@@ -1168,7 +1175,8 @@ One RecordedSpike with recording, run and sweep identifiers. See IssueRow for di
 | fast_ahp_hw50_falling_s | null | s | Fast AHP HW50 falling | Fast AHP | True | Interpolated Fast AHP HW50 falling crossing. | `float \| None` |
 | fast_ahp_hw50_rising_s | null | s | Fast AHP HW50 rising | Fast AHP | True | Interpolated Fast AHP HW50 rising crossing. | `float \| None` |
 | fast_ahp_hw50_s | null | s | Fast AHP HW50 | Fast AHP | True | Recovery minus descending half crossing time. | `float \| None` |
-| epoch_id | Required | — | — | Identity | True | Epoch containing the onset. | `int` |
+| epoch_id | Required | — | Onset epoch ID | Identity | True | Sweep-local ID of the epoch containing the spike threshold time (threshold_s). | `int` |
+| epoch_role | Required | — | Onset epoch role | Identity | True | Experimental role of the epoch containing threshold_s, even if the peak occurs later in another epoch. | `sanpy2.epochs.EpochRole` |
 
 ## PassiveRow
 

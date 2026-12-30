@@ -42,7 +42,7 @@ class DandisetExportConfig(Model):
     """Local dataset description. Supply investigator-approved attribution and rights.
 
     Each recording supplies its own subject fields and acquisition time. A shared
-    species may fill missing acquisition metadata without changing the recording.
+    species may fill missing experimental metadata without changing the recording.
     Leave identifier unset for a new derivative, even when the source has an ID.
     """
 
@@ -239,13 +239,13 @@ def export_dandiset(collection: RecordingCollection | SavedCollection, output_di
         for key, recording in _recordings(collection):
             if not re.fullmatch(r"R[0-9]+(?:G[0-9]+)?", key or ""):
                 raise ValueError("Invalid collection item ID")
+            if not recording.metadata.species and config.species:
+                recording = recording.update_metadata(species=config.species)
             meta = recording.metadata
             subject = meta.animal_id or ""
             if not re.fullmatch(r"[A-Za-z0-9_-]+", subject):
                 raise ValueError(f"{key}: supply a path-safe animal_id")
-            if not recording.acquisition.species and config.species:
-                recording = recording.update_acquisition(species=config.species)
-            if not (recording.acquisition.species and meta.sex and
+            if not (meta.species and meta.sex and
                     (meta.age or recording.acquisition.date_of_birth)):
                 raise ValueError(f"{key}: provide species, sex and age or date_of_birth")
             source = recording.source.dandi

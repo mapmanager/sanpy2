@@ -24,10 +24,14 @@ if TYPE_CHECKING:
 class ExperimentalMetadata(Model):
     """User-editable annotations shared by all sweeps of one recording.
 
+    These fields become columns in the collection and every pooled table. The
+    NWB loader copies animal_id (from subject_id), species, age, sex, genotype
+    and strain as reported. All other fields start as None and are set by the
+    user. SanPy2 never infers a value from a path or free text.
+
     IDs are opaque labels. Within a dataset, identify a slice by animal and
     slice, and a cell by animal, slice and cell. Values may repeat across
-    recordings. Condition and treatment are user-defined grouping labels.
-    SanPy2 assigns no scientific interpretation and never infers them from paths.
+    recordings. Condition and treatment label the experimental state.
     """
 
     animal_id: str | None = field_info("Animal identifier within the dataset.", "Preparation", default=None)
@@ -39,6 +43,7 @@ class ExperimentalMetadata(Model):
     user_1: str | None = field_info("Experimenter-defined recording label 1, no prescribed meaning.", "Grouping", default=None)
     user_2: str | None = field_info("Experimenter-defined recording label 2, no prescribed meaning.", "Grouping", default=None)
     user_3: str | None = field_info("Experimenter-defined recording label 3, no prescribed meaning.", "Grouping", default=None)
+    species: str | None = field_info("Reported subject species, e.g. Mus musculus.", "Preparation", default=None)
     age: str | None = field_info("Age with units, as reported.", "Preparation", default=None)
     sex: str | None = field_info("Reported sex.", "Preparation", default=None)
     genotype: str | None = field_info("Reported genotype.", "Preparation", default=None)
@@ -115,7 +120,6 @@ class AcquisitionMetadata(Model):
     electrode_description: str | None = field_info("Description of the electrode.", "Hardware", default=None)
     electrode_location: str | None = field_info("Reported electrode location.", "Hardware", default=None)
     electrode_resistance: str | None = field_info("Reported electrode resistance.", "Hardware", default=None)
-    species: str | None = field_info("Subject species.", "Subject", default=None)
     subject_description: str | None = field_info("Subject description.", "Subject", default=None)
     date_of_birth: AwareDatetime | None = field_info("Subject birth date.", "Subject", default=None)
     weight: str | None = field_info("Reported subject weight with units.", "Subject", default=None)

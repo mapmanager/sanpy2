@@ -34,11 +34,22 @@ with inclusive starts and exclusive stops. An epoch's waveform type
 describes shape, while its role describes experimental purpose. Unassigned
 intervals can have an unknown role. Epoch IDs are local to one sweep.
 
-ExperimentalMetadata contains recording-wide annotations. The NWB loader
-reads age, sex, genotype and strain from the subject when available. The
-animal, slice and cell IDs, condition, treatment and user_1 through user_3 start unset.
-The three user fields are opaque strings with experiment-specific meaning.
-A user supplies them explicitly. Never infer group labels from paths.
+ExperimentalMetadata contains recording-wide annotations. Its fields become
+columns in the collection table and every pooled table. AcquisitionMetadata
+holds session and hardware details that stay with the recording.
+
+| Field | Set at NWB load from | Meaning |
+| --- | --- | --- |
+| animal_id | `subject.subject_id` | Animal within the dataset |
+| species, age, sex, genotype, strain | Same-named `subject` field | Subject attributes as reported |
+| slice_id, cell_id | Not set | Slice within the animal, cell within the slice |
+| cell_type, region | Not set | Reported cell type and anatomical region |
+| condition, treatment | Not set | Experimental state, e.g. baseline or vehicle |
+| user_1 to user_3 | Not set | Opaque labels defined by one experiment |
+
+A field missing from the file stays null. ABF supplies none of these fields.
+SanPy2 never infers labels from paths or free text. Set the remaining fields
+with `update_metadata()`.
 One NWB file can yield several electrode groups with distinct recordings.
 Each has one metadata object for all its sweeps.
 
