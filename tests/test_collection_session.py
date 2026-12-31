@@ -148,3 +148,35 @@ def test_lazy_pools_across_eviction(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert table.layout == layout
     assert [r["item_id"] for r in table.data] == ["R000001", "R000002"]
     assert calls == ["file", "file"]
+
+
+def test_firing_and_annotations(tmp_path: Path) -> None:
+    """Combined detection keeps seal tests and annotations across eviction."""
+    from sanpy2.native_analysis.settings import PassiveSettings
+
+    abf = Path(__file__).parent / "data/abf/2021_07_20_0010.abf"
+    other = tmp_path / "second.abf"
+    writeABF1(np.zeros((2, 1600)), str(other), 10_000, units="mV")
+    session = CollectionSession(RecordingCollection.from_paths([abf, other]), cache_limit=1)
+    active = session.open_recording("R000001")
+    prior = active.analyze_passive(PassiveSettings(role="seal_test"))
+    run = active.analyze_firing()
+    assert run.provenance.seal_test == prior.provenance.seal_test
+    assert run.settings.stim_passive.role == "stim"
+    assert run.settings.fi and run.settings.qc and run.settings.detection
+    for sweep in run.sweeps:
+        if sweep.stim_passive is not None:
+            assert sweep.detection_status == "ok"
+            assert all(s.epoch_role != "stim" for s in sweep.spikes)
+    traces = active.recording.sweeps
+    active.update_metadata(condition="edited")
+    with pytest.raises(ValueError):
+        active.update_metadata(unknown="invalid")
+    assert active.recording.sweeps is traces
+    assert session.catalog().rows[0].condition == "edited"
+    session.open_recording("R000002")
+    assert session.get_pooled_table("file").data[0]["condition"] == "edited"
+    restored = session.open_recording("R000001")
+    assert restored.recording.metadata.condition == "edited"
+    assert restored.run is run
+    assert restored.update_metadata(condition=None).metadata.condition is None

@@ -13,9 +13,15 @@ if __name__ == "__main__":
     args = parser.parse_args()
     session = CollectionSession(RecordingCollection.from_paths(args.paths), cache_limit=1)
     first, second = (row.item_id for row in session.catalog().rows)
-    run = session.open_recording(first).analyze_spikes()
-    session.open_recording(second).analyze_spikes()
-    if session.open_recording(first).run is not run:
+    active = session.open_recording(first)
+    active.update_metadata(condition="example")
+    run = active.analyze_firing()
+    del active
+    session.open_recording(second).analyze_firing()
+    restored = session.open_recording(first)
+    if restored.recording.metadata.condition != "example":
+        raise RuntimeError("Annotation lost on eviction")
+    if restored.run is not run:
         raise RuntimeError("Analysis lost on eviction")
     print(session.catalog().to_dataframe()[["item_id", "filename", "sweep_count", "detection_coverage"]])
     for name in session.pooled_table_names:

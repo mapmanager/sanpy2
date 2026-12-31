@@ -58,7 +58,11 @@ def analyze(recording: Recording, settings: AnalysisSettings = AnalysisSettings(
     Raises:
         ValueError: Inconsistent epoch coverage or invalid measurement data.
     """
-    run = _empty_run(recording)
+    return _apply_steps(recording, settings, _empty_run(recording))
+
+
+def _apply_steps(recording: Recording, settings: AnalysisSettings, run: AnalysisRun) -> AnalysisRun:
+    """Apply requested steps in dependency order to an immutable starting snapshot."""
     if settings.qc is not None:
         run = analyze_qc(recording, settings.qc, run=run)
     if settings.detection is not None:
@@ -260,6 +264,41 @@ class AnalysisSession:
             run.check_recording(recording)
         self.recording = recording
         self.run = run if run is not None else _empty_run(recording)
+
+    def update_metadata(self, **changes: str | None) -> Recording:
+        """Apply validated annotations without replacing waveforms or results.
+
+        Args:
+            **changes: Experimental fields to replace. None clears a field.
+
+        Returns:
+            The updated session recording.
+
+        Raises:
+            ValueError: A field or value is invalid.
+        """
+        self.recording = self.recording.update_metadata(**changes)
+        return self.recording
+
+    def analyze_firing(self, parameters: DetectionParameters = DetectionParameters()) -> AnalysisRun:
+        """Refresh QC, spikes, spike-free stimulus passive measurements and FI.
+
+        Args:
+            parameters: Spike detection settings for all sweeps.
+
+        Returns:
+            The completed snapshot, retaining any independent seal-test results.
+
+        Raises:
+            ValueError: Invalid settings or inconsistent recording data. The
+                session keeps its previous run if a step raises.
+        """
+        settings = AnalysisSettings(
+            detection=parameters, qc=QcSettings(), stim_passive=PassiveSettings(role="stim"),
+            fi=FiSettings(),
+        )
+        self.run = _apply_steps(self.recording, settings, self.run)
+        return self.run
 
     def analyze_fi(self, settings: FiSettings = FiSettings()) -> AnalysisRun:
         """Summarize stimulus firing and replace the current FI fit.

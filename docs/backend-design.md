@@ -595,3 +595,15 @@ its epoch annotations alongside its run, so pooling never opens a file or
 changes waveform cache order. Native export and live sessions share
 `Fragment.rows()`, per-table iteration and data-dependent layout defaults.
 Request a fresh snapshot after opening additional recordings or rerunning analysis.
+
+### Interactive annotations and firing analysis
+
+Use `AnalysisSession.update_metadata` on a resident recording. The collection
+retains validated annotations with the analysis snapshot across eviction.
+Changes are session-local. Request fresh catalog and pooled snapshots after edits.
+
+`AnalysisSession.analyze_firing` applies QC, detection, stimulus passive
+measurements and FI through the same ordered steps as batch analysis. The new
+snapshot replaces the previous one only after all steps return. Seal tests
+remain independent. Stimulus eligibility uses the selected epoch's spike IDs
+and requires successful detection. Ambiguous pulses retain the existing issue.

@@ -12,7 +12,7 @@ from sanpy2.epochs import EpochTable
 from sanpy2.collection import CollectionTable, RecordingCollection
 from sanpy2.native_analysis.analyzer import AnalysisSession
 from sanpy2.native_analysis.run import AnalysisRun
-from sanpy2.recording import Recording, RecordingRow
+from sanpy2.recording import ExperimentalMetadata, Recording, RecordingRow
 
 
 def _signature(recording: Recording) -> bytes:
@@ -40,6 +40,7 @@ class _Item:
     row: RecordingRow
     signature: bytes
     epochs: dict[int, EpochTable]
+    metadata: ExperimentalMetadata
     run: AnalysisRun | None = None
 
 
@@ -79,6 +80,7 @@ class CollectionSession:
         while len(self._live) > limit:
             key, session = self._live.popitem(last=False)
             item = self._items[key]
+            item.metadata = session.recording.metadata
             item.run = session.run
             item.row = session.recording.to_row(run=session.run)
 
@@ -181,7 +183,7 @@ class CollectionSession:
             # the cache limit, keeping the selected group most recent.
             sessions = [AnalysisSession(recording) for recording in groups]
             items = [
-                _Item(r.to_row(), _signature(r), {s.sweep_id: s.epochs for s in r.sweeps})
+                _Item(r.to_row(), _signature(r), {s.sweep_id: s.epochs for s in r.sweeps}, r.metadata)
                 for r in groups
             ]
             for i, key in enumerate(keys):
@@ -198,7 +200,8 @@ class CollectionSession:
             # Loaders allocate fresh UUIDs and ingestion times on every read.
             run = item.run
             assert run is not None
-            recording = replace(recording, recording_id=run.recording_id, source=run.provenance.source)
+            recording = replace(recording, recording_id=run.recording_id,
+                                source=run.provenance.source, metadata=item.metadata)
             self._live[item_id] = AnalysisSession(recording, run=run)
             item.run = None
         self.set_cache_limit(self._limit)
