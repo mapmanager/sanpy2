@@ -607,3 +607,10 @@ measurements and FI through the same ordered steps as batch analysis. The new
 snapshot replaces the previous one only after all steps return. Seal tests
 remain independent. Stimulus eligibility uses the selected epoch's spike IDs
 and requires successful detection. Ambiguous pulses retain the existing issue.
+
+### Independent seal-test controls
+
+Use `session.analyze_passive(SealTestSettings())` before or after firing analysis.
+The specialized input inherits passive filter and fit validation. Its fixed role
+keeps a parameter editor from redirecting this action to stimulus epochs.
+The session retains the same passive result format and independent provenance.

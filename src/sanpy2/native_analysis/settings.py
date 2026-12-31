@@ -51,6 +51,15 @@ class PassiveSettings(FilterSettings):
         return self
 
 
+class SealTestSettings(PassiveSettings):
+    """Constrain the shared passive controls to independent seal-test pulses."""
+
+    role: Literal["seal_test"] = info(
+        "Only seal-test epochs are eligible.", "Passive", default="seal_test",
+        gui_visible_by_default=False,
+    )
+
+
 class QcSettings(Model):
     """Choose two raw voltage windows for sweep QC.
 

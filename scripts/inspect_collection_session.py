@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sanpy2.collection import RecordingCollection
 from sanpy2.collection_session import CollectionSession
+from sanpy2.native_analysis.settings import SealTestSettings
 
 
 if __name__ == "__main__":
@@ -15,6 +16,7 @@ if __name__ == "__main__":
     first, second = (row.item_id for row in session.catalog().rows)
     active = session.open_recording(first)
     active.update_metadata(condition="example")
+    active.analyze_passive(SealTestSettings())
     run = active.analyze_firing()
     del active
     session.open_recording(second).analyze_firing()
