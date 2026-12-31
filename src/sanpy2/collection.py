@@ -548,7 +548,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         numeric columns. Change it with update_nicepool_layout.
 
         Args:
-            name: Table name in lowercase, such as "luo". Built-in names such
+            name: Table name in lowercase, such as "example". Built-in names such
                 as "fi" are reserved.
             model: Subclass of sanpy2.schema.Model with only the new columns,
                 each defined with sanpy2.schema.field_info.
@@ -563,14 +563,14 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         Example:
             Save one value per file::
 
-                class LuoRow(Model):
+                class ExampleRow(Model):
                     spikes_per_sweep: float | None = field_info(
-                        "Mean spike count per sweep.", "Luo", default=None)
+                        "Mean spike count per sweep.", "Example", default=None)
 
                 table = saved.get_pooled_tables().file.dropna(subset="spike_count")
-                rows = {row.recording_id: LuoRow(spikes_per_sweep=row.spike_count / row.sweep_count)
+                rows = {row.recording_id: ExampleRow(spikes_per_sweep=row.spike_count / row.sweep_count)
                         for row in table.itertuples()}
-                saved.save_file_table("luo", LuoRow, rows)
+                saved.save_file_table("example", ExampleRow, rows)
         """
         index = self._read_index()
         write_file_table(self._root, name, model, rows, self._rows.values(), index.tables)

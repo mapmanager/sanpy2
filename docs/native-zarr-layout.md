@@ -245,9 +245,9 @@ They affect initial presentation only. Every field remains in the CSV.
 
 ### Tables added by a script
 
-`SavedCollection.save_file_table("luo", ...)` adds `tables.pooled_luo` with the
-same three links: `sanpy2/pooled/luo.csv`, `sanpy2/schemas/pooled_luo.json` and
-`sanpy2/nicepool/luo.json`. It has at most one row per analyzed file, with
+`SavedCollection.save_file_table("example", ...)` adds `tables.pooled_example` with the
+same three links: `sanpy2/pooled/example.csv`, `sanpy2/schemas/pooled_example.json` and
+`sanpy2/nicepool/example.json`. It has at most one row per analyzed file, with
 `row_id` equal to `item_id`. The columns are the shared pooled columns followed
 by those the script defined. Unlike the built-in tables, refresh cannot rebuild
 the values. It updates shared columns and removes rows whose `run_id` is no

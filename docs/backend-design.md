@@ -434,16 +434,16 @@ built-in pooled tables and saves the same three files, so a viewer that follows
 from sanpy2.schema import Model, field_info
 
 
-class LuoRow(Model):
+class ExampleRow(Model):
     """Columns derived for one manuscript."""
 
-    spikes_per_sweep: float | None = field_info("Spike count divided by sweep count.", "Luo", default=None)
+    spikes_per_sweep: float | None = field_info("Spike count divided by sweep count.", "Example", default=None)
 
 
 file = saved.get_pooled_tables().file.dropna(subset="spike_count")
-rows = {row.recording_id: LuoRow(spikes_per_sweep=row.spike_count / row.sweep_count)
+rows = {row.recording_id: ExampleRow(spikes_per_sweep=row.spike_count / row.sweep_count)
         for row in file.itertuples()}
-saved.save_file_table("luo", LuoRow, rows)
+saved.save_file_table("example", ExampleRow, rows)
 ```
 
 Design decisions:

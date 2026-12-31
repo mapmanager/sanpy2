@@ -256,7 +256,7 @@ def test_rejects_names_and_models(saved: SavedCollection) -> None:
 
     first, _ = _ids(saved)
     before = _files(saved)
-    for name in (*POOL_MODELS, "Luo", "", "../bad", "a b", "1a"):
+    for name in (*POOL_MODELS, "Example", "", "../bad", "a b", "1a"):
         with pytest.raises(ValueError, match="built-in|lowercase"):
             saved.save_file_table(name, ExampleRow, {first: ExampleRow()})
     for model, match in ((Clash, "already used.*age"), (Plain, "field_info"), (Nested, "single"),
