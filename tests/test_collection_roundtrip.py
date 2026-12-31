@@ -239,3 +239,23 @@ def test_runtime_fragments(tmp_path: Path, monkeypatch) -> None:
     assert results.get_pooled_tables().file.run_id.tolist() == [items[0].run.run_id, "00000000-0000-4000-8000-000000000001"]
     disabled = analyzer.collect(catalog, settings=AnalysisSettings())
     assert disabled.get_pooled_tables().passive.empty
+
+
+def test_catalog_presentation(batch: Path) -> None:
+    """Check live and saved defaults without changing annotations or CSV layout."""
+    from sanpy2.recording import ExperimentalMetadata, RecordingRow
+
+    expected = ["Filename", "Sweeps", "Spikes", "Animal ID", "Age", "Sex", "Cell type"]
+    saved = SavedCollection.open(batch)
+    for columns in (RecordingRow.collection_schema({})["properties"], saved.to_table().column_schema):
+        shown = [field for field in columns.values() if field["gui_visible_by_default"]]
+        assert [field["title"] for field in sorted(shown, key=lambda f: f["gui_order"])] == expected
+    assert all(f["gui_visible_by_default"] for f in ExperimentalMetadata.model_json_schema()["properties"].values())
+    table = batch / "sanpy2/collection.csv"
+    before = table.read_bytes()
+    saved.set_column_visible("genotype", True)
+    assert saved.to_table().column_schema["genotype"]["gui_visible_by_default"]
+    saved.reset_column_defaults()
+    assert table.read_bytes() == before
+    assert not saved.to_table().column_schema["genotype"]["gui_visible_by_default"]
+    assert saved.to_table().column_schema == _json(batch / "sanpy2/schemas/collection.json")["properties"]

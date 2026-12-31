@@ -113,10 +113,7 @@ class CollectionTable:
     @property
     def column_schema(self) -> dict:
         """Return JSON Schema properties keyed by column name."""
-        columns = self._model.model_json_schema()["properties"]
-        for key, value in self.visibility.items():
-            columns[key]["gui_visible_by_default"] = value
-        return columns
+        return self._model.collection_schema(self.visibility)["properties"]
 
     def to_dataframe(self) -> pd.DataFrame:
         """Materialize rows using nullable column types from the schema."""
@@ -395,6 +392,17 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             if row.recording_id in self._rows:
                 raise ValueError(f"Duplicate recording ID {row.recording_id}")
             self._rows[row.recording_id] = row
+
+    def reset_column_defaults(self) -> None:
+        """Replace only the saved collection schema with current package defaults.
+
+        This discards collection-specific column visibility overrides.
+
+        Raises:
+            OSError: The schema could not be written.
+        """
+        write_visibility(self._root, {})
+        self._visibility.clear()
 
     @classmethod
     def open(cls, path: str | Path) -> Self:

@@ -614,3 +614,17 @@ Use `session.analyze_passive(SealTestSettings())` before or after firing analysi
 The specialized input inherits passive filter and fit validation. Its fixed role
 keeps a parameter editor from redirecting this action to stimulus epochs.
 The session retains the same passive result format and independent provenance.
+
+### Collection column presentation
+
+Edit `_COLLECTION_COLUMNS` in `src/sanpy2/recording.py` to set the default
+visible keys, titles and order. Only the collection schema receives these
+hints. CSV fields retain model order. Use `set_column_visibility` for local
+overrides. To reset an existing export to package defaults without reading
+waveforms or rewriting measurements, run from the repository root:
+
+```bash
+uv run python -c 'import sys; from sanpy2.collection import SavedCollection; SavedCollection.open(sys.argv[1]).reset_column_defaults()' /path/to/sanpy2.json
+```
+
+This replaces the collection schema and discards saved visibility overrides.
