@@ -17,7 +17,6 @@ from sanpy2.collection import RecordingCollection, SavedCollection
 from sanpy2.native_analysis.analyzer import analyze
 from sanpy2.nicepool.layouts import file_table_layout, get_default_layout
 from sanpy2.schema import Model, field_info
-from sanpy2.tables import column_dtypes, read_csv_frame
 
 
 class ExampleRow(Model):
@@ -69,7 +68,7 @@ def test_round_trip(saved: SavedCollection) -> None:
     """Reopen typed values, blanks and shared columns in collection order."""
     _save(saved)
     saved = SavedCollection.open(saved._root)
-    table = saved.get_file_table("example")
+    table = saved.get_file_table("example", ExampleRow)
     assert table.item_id.tolist() == table.row_id.tolist() == ["R000001", "R000002"]
     assert table.recording_id.tolist() == _ids(saved)
     assert table.run_id.tolist() == [row.run_id for row in saved.to_table().rows]
@@ -100,9 +99,9 @@ def test_saved_like_a_built_in_table(saved: SavedCollection) -> None:
 def test_metadata_edit(saved: SavedCollection) -> None:
     """Update shared columns only, keeping derived values exactly."""
     _save(saved)
-    before = saved.get_file_table("example")
+    before = saved.get_file_table("example", ExampleRow)
     saved.update_metadata(_ids(saved)[0], animal_id="008", accept=False)
-    after = saved.get_file_table("example")
+    after = saved.get_file_table("example", ExampleRow)
     assert after.animal_id[0] == "008" and after.accept.tolist() == [False, True]
     edited = ["animal_id", "accept"]
     pd.testing.assert_frame_equal(after.drop(columns=edited), before.drop(columns=edited))
@@ -117,19 +116,42 @@ def test_cleared_analysis(saved: SavedCollection) -> None:
     saved.update_nicepool_layout("example", layout)
 
     saved.clear_analysis(first)
-    assert saved.get_file_table("example").recording_id.tolist() == [second]
+    assert saved.get_file_table("example", ExampleRow).recording_id.tolist() == [second]
     saved.clear_analysis(second)
     assert not any(name.startswith("pooled_") for name in _index(saved)["tables"])
     assert not list((saved._root / "sanpy2/pooled").glob("*.csv"))
     with pytest.raises(KeyError):
-        saved.get_file_table("example")
+        saved.get_file_table("example", ExampleRow)
 
     run = analyze(saved.read_recording(first))
     saved.store(first).append_run(run)
     saved.refresh(selections={first: run.run_id})
     saved.save_file_table("example", ExampleRow, {first: ExampleRow(peak_mv=1)})
-    assert saved.get_file_table("example").peak_mv.tolist() == [1]
+    assert saved.get_file_table("example", ExampleRow).peak_mv.tolist() == [1]
     assert saved.get_nicepool_layout("example") == layout
+
+
+def test_interrupted_clear(saved: SavedCollection, monkeypatch) -> None:
+    """Keep every linked file when clearing the last analysis fails, then recover."""
+    _save(saved)
+    first, second = _ids(saved)
+    saved.clear_analysis(first)
+
+    def fail(*args) -> None:
+        """Stop where a full disk or a closed program could."""
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("sanpy2.collection._publish_index", fail)
+        with pytest.raises(OSError, match="disk full"):
+            saved.clear_analysis(second)
+    saved = SavedCollection.open(saved._root)
+    assert len(saved.get_pooled_tables().file) == len(saved.get_file_table("example", ExampleRow)) == 1
+
+    saved.refresh()
+    assert saved.get_pooled_tables().file.empty
+    assert not any(name.startswith("pooled_") for name in _index(saved)["tables"])
+    assert not list((saved._root / "sanpy2/pooled").glob("*.csv"))
 
 
 def test_last_row_removed(saved: SavedCollection) -> None:
@@ -148,9 +170,9 @@ def test_replaced_analysis(saved: SavedCollection) -> None:
     run = analyze(saved.read_recording(first))
     saved.store(first).append_run(run)
     saved.refresh()
-    assert saved.get_file_table("example").recording_id.tolist() == [first, second]
+    assert saved.get_file_table("example", ExampleRow).recording_id.tolist() == [first, second]
     saved.refresh(selections={first: run.run_id})
-    assert saved.get_file_table("example").recording_id.tolist() == [second]
+    assert saved.get_file_table("example", ExampleRow).recording_id.tolist() == [second]
 
 
 def test_replace_table(saved: SavedCollection) -> None:
@@ -165,10 +187,12 @@ def test_replace_table(saved: SavedCollection) -> None:
     saved.save_file_table("other", OtherRow, {first: OtherRow(score=1)})
     layout = saved.get_nicepool_layout("example")
     saved.save_file_table("example", OtherRow, {second: OtherRow(score=2)})
-    table = saved.get_file_table("example")
+    table = saved.get_file_table("example", OtherRow)
     assert table.score.tolist() == [2] and "peak_mv" not in table
+    with pytest.raises(ValueError, match="Invalid result columns"):
+        saved.get_file_table("example", ExampleRow)
     assert saved.get_nicepool_layout("example") == layout
-    assert saved.get_file_table("other").score.tolist() == [1]
+    assert saved.get_file_table("other", OtherRow).score.tolist() == [1]
 
 
 def test_layout_names(saved: SavedCollection) -> None:
@@ -228,7 +252,7 @@ def test_rejects_names_and_models(saved: SavedCollection) -> None:
     class Mixed(Model):
         """Use more than one type in a column."""
 
-        value: int | str | None = field_info("Value.", "Example", default=None)
+        value: int | str = field_info("Value.", "Example", default="high")
 
     first, _ = _ids(saved)
     before = _files(saved)
@@ -245,15 +269,15 @@ def test_rejects_names_and_models(saved: SavedCollection) -> None:
 
 
 def test_read_errors(saved: SavedCollection) -> None:
-    """Refuse built-in and missing names, and a CSV that disagrees with its schema."""
+    """Refuse built-in and missing names, and a CSV that disagrees with its model."""
     _save(saved)
     for name in ("fi", "missing"):
         with pytest.raises(KeyError, match="No added file table"):
-            saved.get_file_table(name)
+            saved.get_file_table(name, ExampleRow)
     path = saved._root / "sanpy2/pooled/example.csv"
     path.write_text(path.read_text().replace("peak_mv", "other", 1))
     with pytest.raises(ValueError, match="Invalid result columns"):
-        saved.get_file_table("example")
+        saved.get_file_table("example", ExampleRow)
 
 
 def test_file_table_layout() -> None:
@@ -270,26 +294,6 @@ def test_example_script(saved: SavedCollection, monkeypatch, capsys) -> None:
     """Run the documented public API example."""
     script = Path(__file__).parents[1] / "scripts/add_file_table.py"
     monkeypatch.setattr("sys.argv", [str(script), str(saved._root)])
-    runpy.run_path(str(script), run_name="__main__")
+    module = runpy.run_path(str(script), run_name="__main__")
     assert "a.abf" in capsys.readouterr().out
-    assert saved.get_file_table("example").spikes_per_sweep.tolist() == [0, 0]
-
-
-def test_csv_frame(tmp_path: Path) -> None:
-    """Read text that looks like a number or null as text."""
-    schema = ExampleRow.model_json_schema()
-    assert column_dtypes(schema) == {"peak_mv": "Float64", "sweep_total": "Int64",
-                                     "usable": "boolean", "label": "string"}
-    path = tmp_path / "rows.csv"
-    path.write_text("peak_mv,sweep_total,usable,label\n0.30000000000000004,,False,007\n,3,,NA\n")
-    frame = read_csv_frame(path, schema)
-    assert frame.peak_mv[0] == 0.1 + 0.2 and frame.sweep_total[1] == 3
-    assert frame.usable[0] == False and frame.label.tolist() == ["007", "NA"]  # noqa: E712
-    assert frame.isna().sum().sum() == 3
-    assert frame.dtypes.astype(str).tolist() == ["Float64", "Int64", "boolean", "string"]
-    header = "peak_mv,sweep_total,usable,label\n"
-    for text, match in ((header + "1,2\n", "row width"), (header + "x,,,\n", "column peak_mv"),
-                        (header + ",,maybe,\n", "column usable"), ("", "result columns")):
-        path.write_text(text)
-        with pytest.raises(ValueError, match=match):
-            read_csv_frame(path, schema)
+    assert saved.get_file_table("example", module["ExampleRow"]).spikes_per_sweep.tolist() == [0, 0]

@@ -162,6 +162,8 @@ the waveform backend. Regenerate layout 1 development stores from source.
 The collection table now allows a blank run_id. Batch exports link
 batch_report.csv in place of manifest.csv. Storage layout remains 2.
 Regenerate older analysis batches to use the current reader.
+The collection and pooled tables gained `species`, moved from the acquisition
+metadata, and `accept`. Regenerate older collections and recording stores.
 
 During pre-release development the reader supports native layout 2 and
 native results schema 15. A mismatch rejects the requested run, including

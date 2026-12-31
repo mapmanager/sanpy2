@@ -173,6 +173,8 @@ def test_clear_metadata(catalog, tmp_path, monkeypatch):
         for key in ("R000000", "garbage", "R000002"):
             with pytest.raises(KeyError):
                 catalog.clear_metadata(key)
+    with pytest.raises(KeyError):
+        catalog.clear_metadata("R000001G2")  # valid key, but the file has one group
     assert catalog.open(catalog.entries[0]).metadata == ExperimentalMetadata()
     edited = catalog.update_metadata("R000001", animal_id="001", accept=False)
     assert edited == ExperimentalMetadata(animal_id="001", accept=False)

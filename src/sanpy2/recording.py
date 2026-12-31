@@ -51,7 +51,9 @@ class ExperimentalMetadata(Model):
     strain: str | None = field_info("Reported strain.", "Preparation", default=None)
     cell_type: str | None = field_info("Reported cell type.", "Preparation", default=None)
     region: str | None = field_info("Reported anatomical region.", "Preparation", default=None)
-    accept: bool = field_info("User decision to use this recording. SanPy2 analysis ignores it.", "Grouping", default=True)
+    accept: bool = field_info(
+        "User decision to use this recording. SanPy2 does not filter on it. Select files yourself before analysis.",
+        "Grouping", default=True)
 
 
 class DandiSource(Model):

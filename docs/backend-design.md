@@ -301,8 +301,9 @@ to the collection. Use recording and run IDs for scientific provenance.
 A RecordingCollection stores only explicit edits by source entry and recording
 group. Use the item ID from get_collection_df(). An edit opens the selected
 entry to validate its group and current metadata. It leaves source files alone.
-`clear_metadata(item_id)` resets every field in memory without opening the entry,
-including values copied by the loader. Clear before setting fields to be sure
+`clear_metadata(item_id)` resets every field in memory, including values copied by
+the loader. accept returns to True and the others to null. It opens the entry
+only to check a key with a group suffix. Clear before setting fields to be sure
 that nothing else remains.
 Subsequent opens, worker processes, native saves and NWB exports apply the
 overrides. The lightweight metadata_table() lists assets before group resolution.
@@ -424,7 +425,7 @@ layouts and the original batch report remain.
 
 `SavedCollection.save_file_table(name, model, rows)` adds a table with one row
 per analyzed file, for values a manuscript script derives from existing tables.
-`get_file_table(name)` reads it back. The script defines only its new columns
+`get_file_table(name, model)` reads it back. The script defines only its new columns
 with `Model` and `field_info`. SanPy2 adds the same shared columns as in the
 built-in pooled tables and saves the same three files, so a viewer that follows
 `sanpy2.json` can list and plot it. See `scripts/add_file_table.py`.
@@ -447,8 +448,9 @@ saved.save_file_table("luo", LuoRow, rows)
 
 Design decisions:
 
-- Reading uses the saved JSON schema. The script and its model are not needed
-  to open the collection. Each column must be one number, boolean or text type.
+- `get_file_table` reads like the built-in tables, through a typed row model, so
+  pass the model used when saving. Opening, editing or viewing the collection
+  does not need it. Each column must be one number, boolean or text type.
 - SanPy2 cannot recalculate the values. Metadata edits update the shared
   columns. Clearing or replacing the analysis of a file removes its row. The
   table is removed with its last row. Save the table after the final refresh.

@@ -22,7 +22,7 @@ from sanpy2.discovery import TableLink
 from sanpy2.nicepool.layouts import file_table_layout, save_layout
 from sanpy2.recording import SavedRecordingRow
 from sanpy2.schema import Model
-from sanpy2.tables import column_dtypes
+from sanpy2.tables import model_frame
 
 SHARED_COLUMNS = frozenset(PoolIdentity.model_fields) | _SUMMARY_FIELDS
 """Columns SanPy2 fills in for every pooled row. A script cannot define these."""
@@ -53,7 +53,7 @@ def file_table_model(name: str, model: type[Model]) -> type[Model]:
 
     Raises:
         ValueError: Invalid or built-in name, or a column that is already
-            shared, not defined with field_info or not a single scalar type.
+            shared or not defined with field_info.
     """
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
         raise ValueError(f"Use lowercase letters, digits and underscores in a table name: {name!r}")
@@ -68,9 +68,7 @@ def file_table_model(name: str, model: type[Model]) -> type[Model]:
         extra = field.json_schema_extra
         if not isinstance(extra, dict) or "gui_category" not in extra:
             raise ValueError(f"Define column {key} with sanpy2.schema.field_info")
-    joined = _model(f"Pooled{model.__name__}", model)
-    column_dtypes(joined.model_json_schema())
-    return joined
+    return _model(f"Pooled{model.__name__}", model)
 
 
 def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[str, Model],
@@ -89,7 +87,8 @@ def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[
 
     Raises:
         KeyError: Unknown recording ID.
-        ValueError: Invalid name, model or row, or a file without analysis.
+        ValueError: Invalid name, model or row, a file without analysis, or a
+            column that is not a single number, boolean or text type.
     """
     joined = file_table_model(name, model)
     if not values:
@@ -98,7 +97,7 @@ def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[
     unknown = values.keys() - current.keys()
     if unknown:
         raise KeyError(f"Unknown recording IDs: {sorted(unknown)}")
-    records = []
+    results = []
     for recording_id, row in current.items():
         if recording_id not in values:
             continue
@@ -110,15 +109,19 @@ def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[
         result = value.model_dump()
         if "" in result.values():
             raise ValueError("Use None instead of an empty string")
-        records.append(joined.model_validate({**_shared_values(row), **result}).model_dump(mode="json"))
+        results.append(joined.model_validate({**_shared_values(row), **result}))
+    try:
+        frame = model_frame(joined, results)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("Each column must hold a single number, boolean or text type") from error
 
     link = TableLink(path=f"sanpy2/pooled/{name}.csv", schema_path=f"sanpy2/schemas/pooled_{name}.json",
                      nicepool_state_path=f"sanpy2/nicepool/{name}.json")
     _write_schemas(root / "sanpy2/schemas", {f"pooled_{name}": joined}, overwrite=True)
-    _write_records(root / link.path, list(joined.model_fields), records)
+    _write_records(root / link.path, list(joined.model_fields),
+                   [result.model_dump(mode="json") for result in results])
     if not (root / link.nicepool_state_path).exists():
-        dtypes = column_dtypes(joined.model_json_schema())
-        numeric = [key for key in model.model_fields if dtypes[key] in ("Int64", "Float64")]
+        numeric = list(frame[list(model.model_fields)].select_dtypes("number"))
         save_layout(root, link.nicepool_state_path, file_table_layout(numeric))
     tables[f"pooled_{name}"] = link
 
@@ -128,8 +131,9 @@ def refresh_file_tables(root: Path, rows: Iterable[SavedRecordingRow], tables: d
 
     Shared columns are copied from the current summary. A row is dropped when
     the analysis it was derived from is no longer selected, because SanPy2
-    cannot recalculate it. The table is removed with its last row. Its layout
-    stays, so saving the table again shows the same plots.
+    cannot recalculate it. The link is removed with the last row, and the
+    caller deletes the CSV after publishing the index. The layout stays, so
+    saving the table again shows the same plots.
 
     Args:
         root: Collection directory.
@@ -151,7 +155,6 @@ def refresh_file_tables(root: Path, rows: Iterable[SavedRecordingRow], tables: d
             _write_records(path, columns, records)
         else:
             del tables[f"pooled_{name}"]
-            path.unlink()
 
 
 def _shared_values(row: SavedRecordingRow) -> dict[str, Any]:

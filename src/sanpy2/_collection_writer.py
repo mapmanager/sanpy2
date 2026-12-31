@@ -73,14 +73,14 @@ def _fragments(root: Path, rows: list[SavedRecordingRow]) -> Iterator[Fragment]:
 def write_pools(root: Path, rows: list[SavedRecordingRow], tables: dict[str, TableLink]) -> None:
     """Stream one selected run at a time into staged CSVs without loading waveforms.
 
-    Remove the tables when no recording has a selected run.
+    Remove the links when no recording has a selected run. The caller deletes
+    the CSVs after publishing the index.
     """
     fragments = _fragments(root, rows)
     first = next(fragments, None)
     if first is None:
         for name in POOL_MODELS:
-            if tables.pop(f"pooled_{name}", None):
-                (root / f"sanpy2/pooled/{name}.csv").unlink(missing_ok=True)
+            tables.pop(f"pooled_{name}", None)
         return
     defaults = {name: DefaultLayout(name) for name in POOL_MODELS
                 if not (root / layout_path(name)).exists()}

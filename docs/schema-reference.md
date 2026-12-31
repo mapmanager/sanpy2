@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2026-12-31 02:41:45 UTC.
+Generated from the Pydantic models on 2026-12-31 19:57:16 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `3031ac504ac24f5ae28fa46c4b9ea8d547af3565` (working tree has changes).
+Git source `2b3bcba209218738cf7cec7365b557192f257934` (working tree has changes).
 
 ## Field metadata
 
@@ -86,7 +86,7 @@ recordings. Condition and treatment label the experimental state.
 | strain | null | — | — | Preparation | True | Reported strain. | `str \| None` |
 | cell_type | null | — | — | Preparation | True | Reported cell type. | `str \| None` |
 | region | null | — | — | Preparation | True | Reported anatomical region. | `str \| None` |
-| accept | true | — | — | Grouping | True | User decision to use this recording. SanPy2 analysis ignores it. | `bool` |
+| accept | true | — | — | Grouping | True | User decision to use this recording. SanPy2 does not filter on it. Select files yourself before analysis. | `bool` |
 
 ## DandiSource
 
@@ -248,7 +248,7 @@ Link a recording to its store and optional selected analysis.
 | strain | null | — | — | Preparation | True | Reported strain. | `str \| None` |
 | cell_type | null | — | — | Preparation | True | Reported cell type. | `str \| None` |
 | region | null | — | — | Preparation | True | Reported anatomical region. | `str \| None` |
-| accept | true | — | — | Grouping | True | User decision to use this recording. SanPy2 analysis ignores it. | `bool` |
+| accept | true | — | — | Grouping | True | User decision to use this recording. SanPy2 does not filter on it. Select files yourself before analysis. | `bool` |
 | item_id | null | — | — | Identity | True | Stable collection-local recording key. | `str \| None` |
 | detection_coverage | "not_run" | — | — | Analysis | True | Detection coverage across sweeps. | `Literal['complete', 'partial', 'failed', 'not_run']` |
 | filename | null | — | — | Source | True | Original file name. | `str \| None` |
@@ -287,7 +287,7 @@ Describe a live catalog entry or a resolved recording before export.
 | strain | null | — | — | Preparation | True | Reported strain. | `str \| None` |
 | cell_type | null | — | — | Preparation | True | Reported cell type. | `str \| None` |
 | region | null | — | — | Preparation | True | Reported anatomical region. | `str \| None` |
-| accept | true | — | — | Grouping | True | User decision to use this recording. SanPy2 analysis ignores it. | `bool` |
+| accept | true | — | — | Grouping | True | User decision to use this recording. SanPy2 does not filter on it. Select files yourself before analysis. | `bool` |
 | item_id | null | — | — | Identity | True | Stable collection-local recording key. | `str \| None` |
 | detection_coverage | "not_run" | — | — | Analysis | True | Detection coverage across sweeps. | `Literal['complete', 'partial', 'failed', 'not_run']` |
 | filename | null | — | — | Source | True | Original file name. | `str \| None` |
@@ -911,6 +911,24 @@ Open the collection table for browsing or the batch report for job diagnostics.
 | csv_null | "" | — | — | — | — | — | `Literal['']` |
 | kind | "collection" | — | — | — | — | — | `Literal['collection']` |
 | tables | Required | — | — | — | — | — | `dict[str, TableLink]` |
+
+## NwbSeriesLink
+
+Identify a complete series in the generated recording.nwb.
+
+| Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| name | Required | — | — | — | — | — | `str` |
+| sample_count | Required | — | — | — | — | — | `int` |
+
+## NwbWaveformLink
+
+Locate the exported acquisition and optional stimulus for one sweep.
+
+| Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| response | Required | — | — | — | — | — | `NwbSeriesLink` |
+| command | Required | — | — | — | — | — | `NwbSeriesLink \| None` |
 
 ## ArrayLink
 

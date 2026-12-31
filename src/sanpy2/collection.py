@@ -21,7 +21,7 @@ import pandas as pd
 import yaml
 
 from sanpy2._collection_writer import collection_row, publish_collection, save_group, write_pools, write_visibility
-from sanpy2._file_tables import is_file_table, refresh_file_tables, write_file_table
+from sanpy2._file_tables import file_table_model, is_file_table, refresh_file_tables, write_file_table
 from sanpy2._storage import _csv_read, _csv_write
 from sanpy2.analysis.epoch_inference import infer_epoch_roles
 from sanpy2.native_analysis.run import AnalysisRun
@@ -34,7 +34,7 @@ from sanpy2.loaders.dandi import ManifestAsset, RemoteDandiset, is_release, pars
 from sanpy2.loaders.nwb import NwbLoader
 from sanpy2.recording import DandiSource, ExperimentalMetadata, Recording, RecordingRow, SavedRecordingRow
 from sanpy2.schema import Model
-from sanpy2.tables import model_frame, read_csv_frame
+from sanpy2.tables import model_frame
 
 logger = logging.getLogger(__name__)
 
@@ -285,17 +285,22 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
         return metadata
 
     def clear_metadata(self, item_id: str) -> None:
-        """Reset all metadata in memory to defaults without opening the file.
+        """Reset all metadata in memory to defaults. save() writes it.
 
-        This includes values the loader copies from the source file.
+        Every field becomes None, including values the loader copies from the
+        source file, except accept, which returns to True. The file is opened
+        only to check a key with a group suffix.
 
         Args:
             item_id: Collection key from get_collection_df(), including any group suffix.
 
         Raises:
-            KeyError: The key does not name a file in this collection.
+            KeyError: The recording or group does not exist.
         """
-        self._overrides[self._locate(item_id)] = ExperimentalMetadata().model_dump()
+        entry, group = self._locate(item_id)
+        if group and group >= len(self.open_groups(entry)):
+            raise KeyError(item_id)
+        self._overrides[entry, group] = ExperimentalMetadata().model_dump()
 
     def _locate(self, item_id: str) -> tuple[Path, int]:
         """Return the file and group index named by a collection key."""
@@ -533,11 +538,12 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         write_file_table(self._root, name, model, rows, self._rows.values(), index.tables)
         _publish_index(self._root, index)
 
-    def get_file_table(self, name: str) -> pd.DataFrame:
-        """Read a table added with save_file_table, without needing its model.
+    def get_file_table(self, name: str, model: type[Model]) -> pd.DataFrame:
+        """Read a table added with save_file_table.
 
         Args:
             name: Table name used when saving.
+            model: Row model used when saving.
 
         Returns:
             Shared columns followed by the added columns, one row per file.
@@ -545,13 +551,13 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         Raises:
             KeyError: No added table has this name. Read built-in tables with
                 get_pooled_tables.
-            ValueError: The saved CSV disagrees with its schema.
+            ValueError: The saved CSV disagrees with the model.
         """
         tables = self._read_index().tables
         if not is_file_table(name, tables):
             raise KeyError(f"No added file table: {name}")
-        schema = json.loads((self._root / f"sanpy2/schemas/pooled_{name}.json").read_bytes())
-        return read_csv_frame(self._root / f"sanpy2/pooled/{name}.csv", schema)
+        joined = file_table_model(name, model)
+        return model_frame(joined, _csv_read(self._root / f"sanpy2/pooled/{name}.csv", joined))
 
     def _layout_path(self, name: str) -> str:
         """Resolve built-in and added tables to their layout files.
@@ -697,12 +703,23 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         self._publish({key: self._read_row(key, selections.get(key, row.run_id)) for key, row in self._rows.items()})
 
     def _publish(self, updated: dict[str, SavedRecordingRow]) -> None:
+        """Rewrite the summary and pooled tables, then the index that links them.
+
+        CSVs that are no longer linked are deleted last, so an interrupted call
+        never leaves a link to a missing file. Call refresh() to complete it.
+
+        Args:
+            updated: Summary rows keyed by recording ID, in collection order.
+        """
         with TemporaryDirectory(dir=self._root) as tmp:
             staged = Path(tmp) / "collection.csv"
             _csv_write(staged, SavedRecordingRow, updated.values())
             index = self._read_index()
+            previous = dict(index.tables)
             write_pools(self._root, list(updated.values()), index.tables)
             refresh_file_tables(self._root, updated.values(), index.tables)
             staged.replace(self._table_path)
             _publish_index(self._root, index)
+        for name in previous.keys() - index.tables.keys():
+            (self._root / previous[name].path).unlink(missing_ok=True)
         self._rows = updated

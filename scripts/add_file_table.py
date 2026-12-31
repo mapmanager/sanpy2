@@ -28,4 +28,4 @@ if __name__ == "__main__":
             for row in table.itertuples()}
 
     saved.save_file_table("example", ExampleRow, rows)
-    print(saved.get_file_table("example")[["item_id", "filename", "spikes_per_sweep"]].to_string(index=False))
+    print(saved.get_file_table("example", ExampleRow)[["item_id", "filename", "spikes_per_sweep"]].to_string(index=False))
