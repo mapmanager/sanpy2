@@ -18,6 +18,7 @@ CG562 in Jupyter, see [the comparison instructions](../README.md#compare-native-
 | `scripts/list_waveform_types.py` | Import smoke test that lists the normalized waveform classifications. Takes no arguments. |
 | `scripts/inspect_abf_epochs.py` | Print the imported epoch table for one ABF sweep. Supply the ABF path and optionally `--sweep` with a zero-based index. |
 | `scripts/analyze_recording.py` | Run native spike detection against an ABF, NWB, or native Zarr input and print the file summary. Use `--save` to create a store or `--append` to add a run. |
+| `scripts/add_file_table.py` | Add an example per-file table to a saved, analyzed collection and print it. Changes the collection on disk, so use a copy. |
 | `scripts/download_dandiset.py` | Download and verify every NWB file of a versioned public DANDI URL into a parent directory. Rerun to resume. |
 | `scripts/inspect_dandiset.py` | List NWB asset paths from a downloaded Dandiset or a versioned public DANDI URL. A second positional argument opens one exact asset and prints provenance and sweep count. |
 

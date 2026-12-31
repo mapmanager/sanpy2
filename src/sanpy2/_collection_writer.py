@@ -52,7 +52,7 @@ def publish_collection(root: Path, rows: list[SavedRecordingRow], *, visibility:
     _csv_write(root / tables["collection"].path, SavedRecordingRow, rows)
     write_visibility(root, visibility)
     for name, state in layouts.items():
-        save_layout(root, name, state)
+        save_layout(root, layout_path(name), state)
     write_pools(root, rows, tables)
     _publish_index(root, CollectionIndex(tables=tables))
 
@@ -106,7 +106,7 @@ def write_pools(root: Path, rows: list[SavedRecordingRow], tables: dict[str, Tab
                             defaults[name].observe(values)
                         writer.writerow(values)
         for name, default in defaults.items():
-            save_layout(root, name, default.resolve())
+            save_layout(root, layout_path(name), default.resolve())
         for path in Path(tmp).iterdir():
             path.replace(folder / path.name)
 

@@ -65,9 +65,32 @@ def get_default_layout(name: str) -> Layout:
     return state
 
 
-def save_layout(root: Path, name: str, layout: Layout) -> None:
-    """Replace one JSON document without exposing a partial write."""
-    path = root / layout_path(name)
+def file_table_layout(columns: list[str]) -> Layout:
+    """Plot the first four numeric columns of a table added by a script.
+
+    Args:
+        columns: Numeric columns in table order. Without any, plot sweep_count.
+
+    Returns:
+        Complete JSON-compatible state in the style of the FI table.
+    """
+    state = get_default_layout("fi")
+    shown = columns[:4] or ["sweep_count"]
+    state["layout"] = {1: "1x1", 2: "1x2"}.get(len(shown), "2x2")
+    for plot, column in zip(state["plots"], cycle(shown)):
+        plot["yColumn"] = column
+    return state
+
+
+def save_layout(root: Path, relative: str, layout: Layout) -> None:
+    """Replace one JSON document without exposing a partial write.
+
+    Args:
+        root: Collection directory.
+        relative: Layout path inside the collection, such as from layout_path.
+        layout: Complete NicePool state.
+    """
+    path = root / relative
     path.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=path.parent) as tmp:
         staged = Path(tmp) / path.name
@@ -81,9 +104,23 @@ class CollectionLayouts:
     _layouts: dict[str, Layout]
     _root: Path | None = None
 
+    def _layout_path(self, name: str) -> str:
+        """Resolve a table name to its layout file, rejecting unknown tables.
+
+        Args:
+            name: Pooled table name without the pooled_ prefix.
+
+        Returns:
+            Path relative to the collection.
+
+        Raises:
+            ValueError: Unknown table.
+        """
+        return layout_path(name)
+
     def get_nicepool_layout(self, name: str) -> Layout:
         """Return a detached copy. Call update_nicepool_layout to apply edits."""
-        relative = layout_path(name)
+        relative = self._layout_path(name)
         if self._root is not None:
             path = self._root / relative
             if path.exists():
@@ -102,14 +139,14 @@ class CollectionLayouts:
         Raises:
             ValueError: Unknown pool or invalid workspace envelope.
         """
-        layout_path(name)
+        relative = self._layout_path(name)
         if (not isinstance(layout, dict) or layout.get("schemaVersion") != 1
                 or not isinstance(layout.get("layout"), str)
                 or not isinstance(layout.get("plots"), list) or len(layout["plots"]) != 4
                 or not all(isinstance(p, dict) for p in layout["plots"])):
             raise ValueError("Expected NicePool workspace state version 1 with four plots")
         if self._root is not None:
-            save_layout(self._root, name, layout)
+            save_layout(self._root, relative, layout)
         else:
             self._layouts[name] = json.loads(json.dumps(layout, allow_nan=False))
 

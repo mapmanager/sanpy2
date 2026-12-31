@@ -241,6 +241,16 @@ Use `collection.set_column_visible("source", False)` or
 `collection.set_column_visibility({"animal_id": True, "condition": True})`.
 They affect initial presentation only. Every field remains in the CSV.
 
+### Tables added by a script
+
+`SavedCollection.save_file_table("luo", ...)` adds `tables.pooled_luo` with the
+same three links: `sanpy2/pooled/luo.csv`, `sanpy2/schemas/pooled_luo.json` and
+`sanpy2/nicepool/luo.json`. It has at most one row per analyzed file, with
+`row_id` equal to `item_id`. The columns are the shared pooled columns followed
+by those the script defined. Unlike the built-in tables, refresh cannot rebuild
+the values. It updates shared columns and removes rows whose `run_id` is no
+longer selected. Readers must accept `pooled_` entries they do not recognize.
+
 ### NicePool workspaces
 
 For each pooled table, resolve its optional `nicepool_state_path` relative to

@@ -9,7 +9,7 @@ CollectionAnalyzer can also analyze and save in one step.
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -21,6 +21,7 @@ import pandas as pd
 import yaml
 
 from sanpy2._collection_writer import collection_row, publish_collection, save_group, write_pools, write_visibility
+from sanpy2._file_tables import is_file_table, refresh_file_tables, write_file_table
 from sanpy2._storage import _csv_read, _csv_write
 from sanpy2.analysis.epoch_inference import infer_epoch_roles
 from sanpy2.native_analysis.run import AnalysisRun
@@ -32,7 +33,8 @@ from sanpy2.loaders.abf import AbfLoader
 from sanpy2.loaders.dandi import ManifestAsset, RemoteDandiset, is_release, parse_manifest, published_source
 from sanpy2.loaders.nwb import NwbLoader
 from sanpy2.recording import DandiSource, ExperimentalMetadata, Recording, RecordingRow, SavedRecordingRow
-from sanpy2.tables import model_frame
+from sanpy2.schema import Model
+from sanpy2.tables import model_frame, read_csv_frame
 
 logger = logging.getLogger(__name__)
 
@@ -474,20 +476,110 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
 
     def get_pooled_tables(self) -> PooledTables:
         """Read enriched tables directly, without opening recordings or waveforms."""
-        index = CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
+        index = self._read_index()
         frames = {}
-        if any(k.startswith("pooled_") for k in index.tables):
-            if any(f"pooled_{name}" not in index.tables for name in POOL_MODELS):
-                raise ValueError("Incomplete native pool. Regenerate the collection.")
+        found = [f"pooled_{name}" in index.tables for name in POOL_MODELS]
+        if any(found) and not all(found):
+            raise ValueError("Incomplete native pool. Regenerate the collection.")
         for name, model in POOL_MODELS.items():
             link = index.tables.get(f"pooled_{name}")
             rows = () if link is None else _csv_read(self._csv_path(self._root, link.path), model)
             frames[name] = model_frame(model, rows)
         return PooledTables(**frames)
 
+    def save_file_table(self, name: str, model: type[Model], rows: Mapping[str, Model]) -> None:
+        """Add a table with one row per analyzed file and write it to disk now.
+
+        Use this for values a script derives from existing tables. The table is
+        saved like a built-in pooled table, so viewers can list and plot it.
+        SanPy2 adds the shared columns, such as metadata, filename and IDs, and
+        keeps them current after update_metadata.
+
+        SanPy2 cannot recalculate the values. It removes a row when the
+        analysis of its file is cleared or replaced, and removes the table with
+        its last row. Call this after the final refresh, and again after
+        analyzing any file again.
+
+        Saving the same name again replaces the whole table but keeps its
+        NicePool layout. A new table gets a layout that plots its first four
+        numeric columns. Change it with update_nicepool_layout.
+
+        Args:
+            name: Table name in lowercase, such as "luo". Built-in names such
+                as "fi" are reserved.
+            model: Subclass of sanpy2.schema.Model with only the new columns,
+                each defined with sanpy2.schema.field_info.
+            rows: One model instance per file, keyed by recording_id. Files may
+                be left out. Use None for a missing value, never NaN.
+
+        Raises:
+            KeyError: Unknown recording ID.
+            ValueError: Invalid name, model or row, no rows, or a file without
+                analysis. Nothing is written.
+
+        Example:
+            Save one value per file::
+
+                class LuoRow(Model):
+                    spikes_per_sweep: float | None = field_info(
+                        "Mean spike count per sweep.", "Luo", default=None)
+
+                table = saved.get_pooled_tables().file.dropna(subset="spike_count")
+                rows = {row.recording_id: LuoRow(spikes_per_sweep=row.spike_count / row.sweep_count)
+                        for row in table.itertuples()}
+                saved.save_file_table("luo", LuoRow, rows)
+        """
+        index = self._read_index()
+        write_file_table(self._root, name, model, rows, self._rows.values(), index.tables)
+        _publish_index(self._root, index)
+
+    def get_file_table(self, name: str) -> pd.DataFrame:
+        """Read a table added with save_file_table, without needing its model.
+
+        Args:
+            name: Table name used when saving.
+
+        Returns:
+            Shared columns followed by the added columns, one row per file.
+
+        Raises:
+            KeyError: No added table has this name. Read built-in tables with
+                get_pooled_tables.
+            ValueError: The saved CSV disagrees with its schema.
+        """
+        tables = self._read_index().tables
+        if not is_file_table(name, tables):
+            raise KeyError(f"No added file table: {name}")
+        schema = json.loads((self._root / f"sanpy2/schemas/pooled_{name}.json").read_bytes())
+        return read_csv_frame(self._root / f"sanpy2/pooled/{name}.csv", schema)
+
+    def _layout_path(self, name: str) -> str:
+        """Resolve built-in and added tables to their layout files.
+
+        Args:
+            name: Pooled table name without the pooled_ prefix.
+
+        Returns:
+            Path relative to the collection.
+
+        Raises:
+            ValueError: Unknown table.
+        """
+        if is_file_table(name, self._read_index().tables):
+            return f"sanpy2/nicepool/{name}.json"
+        return super()._layout_path(name)
+
+    def _read_index(self) -> CollectionIndex:
+        """Read the current table links from disk.
+
+        Returns:
+            Validated contents of sanpy2.json.
+        """
+        return CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
+
     def get_batch_report_df(self) -> pd.DataFrame:
         """Read the original batch report, or an empty table for a plain save."""
-        index = CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
+        index = self._read_index()
         link = index.tables.get("batch_report")
         rows = () if link is None else _csv_read(self._csv_path(self._root, link.path), BatchReportRow)
         return model_frame(BatchReportRow, rows)
@@ -608,8 +700,9 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         with TemporaryDirectory(dir=self._root) as tmp:
             staged = Path(tmp) / "collection.csv"
             _csv_write(staged, SavedRecordingRow, updated.values())
-            index = CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
+            index = self._read_index()
             write_pools(self._root, list(updated.values()), index.tables)
+            refresh_file_tables(self._root, updated.values(), index.tables)
             staged.replace(self._table_path)
             _publish_index(self._root, index)
         self._rows = updated

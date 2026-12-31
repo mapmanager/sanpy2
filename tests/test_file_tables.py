@@ -1,0 +1,295 @@
+"""Save, read and refresh tables that a script adds to a collection."""
+
+import json
+import runpy
+from pathlib import Path
+from typing import Literal
+
+import jsonschema
+import numpy as np
+import pandas as pd
+from pyabf.abfWriter import writeABF1
+import pytest
+
+from sanpy2.analysis.batch import CollectionAnalyzer
+from sanpy2.analysis.pooling import POOL_MODELS
+from sanpy2.collection import RecordingCollection, SavedCollection
+from sanpy2.native_analysis.analyzer import analyze
+from sanpy2.nicepool.layouts import file_table_layout, get_default_layout
+from sanpy2.schema import Model, field_info
+from sanpy2.tables import column_dtypes, read_csv_frame
+
+
+class ExampleRow(Model):
+    """Cover every supported column type."""
+
+    peak_mv: float | None = field_info("Peak voltage.", "Example", "mV", default=None)
+    sweep_total: int | None = field_info("Sweeps used.", "Example", default=None)
+    usable: bool | None = field_info("Script decision.", "Example", default=None)
+    label: Literal["NA", "high"] | None = field_info("Script label.", "Example", default=None)
+
+
+@pytest.fixture
+def saved(tmp_path: Path) -> SavedCollection:
+    """Analyze two quiet recordings, with metadata that is easy to misread as numbers."""
+    for name in ("a", "b"):
+        writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
+    catalog = RecordingCollection.from_folder(tmp_path)
+    catalog.update_metadata("R000001", animal_id="007")
+    root = tmp_path / "batch"
+    list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
+    return SavedCollection.open(root)
+
+
+def _ids(saved: SavedCollection) -> list[str]:
+    """Return recording IDs in collection order."""
+    return [row.recording_id for row in saved.to_table().rows]
+
+
+def _index(saved: SavedCollection) -> dict:
+    """Return the raw collection index."""
+    return json.loads((saved._root / "sanpy2.json").read_bytes())
+
+
+def _files(saved: SavedCollection) -> dict[str, bytes]:
+    """Return every file, to prove that nothing was written."""
+    return {str(p): p.read_bytes() for p in saved._root.rglob("*") if p.is_file()}
+
+
+def _save(saved: SavedCollection) -> None:
+    """Add one full and one blank row, passed in reverse collection order."""
+    first, second = _ids(saved)
+    saved.save_file_table("example", ExampleRow, {
+        second: ExampleRow(),
+        first: ExampleRow(peak_mv=0.1 + 0.2, sweep_total=2, usable=True, label="NA"),
+    })
+
+
+def test_round_trip(saved: SavedCollection) -> None:
+    """Reopen typed values, blanks and shared columns in collection order."""
+    _save(saved)
+    saved = SavedCollection.open(saved._root)
+    table = saved.get_file_table("example")
+    assert table.item_id.tolist() == table.row_id.tolist() == ["R000001", "R000002"]
+    assert table.recording_id.tolist() == _ids(saved)
+    assert table.run_id.tolist() == [row.run_id for row in saved.to_table().rows]
+    assert table.animal_id[0] == "007" and table.filename.tolist() == ["a.abf", "b.abf"]
+    assert table.loc[0, list(ExampleRow.model_fields)].tolist() == [0.1 + 0.2, 2, True, "NA"]
+    assert table.loc[1, list(ExampleRow.model_fields)].isna().all()
+    assert table.dtypes.astype(str)[list(ExampleRow.model_fields)].tolist() == [
+        "Float64", "Int64", "boolean", "string"]
+    file = saved.get_pooled_tables().file
+    shared = [key for key in table if key not in ExampleRow.model_fields]
+    pd.testing.assert_frame_equal(table[shared], file[shared])
+
+
+def test_saved_like_a_built_in_table(saved: SavedCollection) -> None:
+    """Publish the links, display hints and layout that a viewer needs."""
+    _save(saved)
+    link = _index(saved)["tables"]["pooled_example"]
+    built_in = _index(saved)["tables"]["pooled_fi"]
+    assert link == {key: value.replace("fi", "example") for key, value in built_in.items()}
+    jsonschema.validate(_index(saved), json.loads((saved._root / _index(saved)["schema_path"]).read_bytes()))
+    field = json.loads((saved._root / link["schema_path"]).read_bytes())["properties"]["peak_mv"]
+    assert (field["title"], field["units"], field["gui_axis_label"]) == ("Peak", "mV", "Peak (mV)")
+    layout = saved.get_nicepool_layout("example")
+    assert layout["layout"] == "1x2"
+    assert [plot["yColumn"] for plot in layout["plots"][:2]] == ["peak_mv", "sweep_total"]
+
+
+def test_metadata_edit(saved: SavedCollection) -> None:
+    """Update shared columns only, keeping derived values exactly."""
+    _save(saved)
+    before = saved.get_file_table("example")
+    saved.update_metadata(_ids(saved)[0], animal_id="008", accept=False)
+    after = saved.get_file_table("example")
+    assert after.animal_id[0] == "008" and after.accept.tolist() == [False, True]
+    edited = ["animal_id", "accept"]
+    pd.testing.assert_frame_equal(after.drop(columns=edited), before.drop(columns=edited))
+
+
+def test_cleared_analysis(saved: SavedCollection) -> None:
+    """Drop outdated rows, remove an empty table and restore it with its layout."""
+    _save(saved)
+    first, second = _ids(saved)
+    layout = saved.get_nicepool_layout("example")
+    layout["plots"][0]["pointSize"] = 14
+    saved.update_nicepool_layout("example", layout)
+
+    saved.clear_analysis(first)
+    assert saved.get_file_table("example").recording_id.tolist() == [second]
+    saved.clear_analysis(second)
+    assert not any(name.startswith("pooled_") for name in _index(saved)["tables"])
+    assert not list((saved._root / "sanpy2/pooled").glob("*.csv"))
+    with pytest.raises(KeyError):
+        saved.get_file_table("example")
+
+    run = analyze(saved.read_recording(first))
+    saved.store(first).append_run(run)
+    saved.refresh(selections={first: run.run_id})
+    saved.save_file_table("example", ExampleRow, {first: ExampleRow(peak_mv=1)})
+    assert saved.get_file_table("example").peak_mv.tolist() == [1]
+    assert saved.get_nicepool_layout("example") == layout
+
+
+def test_last_row_removed(saved: SavedCollection) -> None:
+    """Read built-in tables after the added table is removed on its own."""
+    first, _ = _ids(saved)
+    saved.save_file_table("example", ExampleRow, {first: ExampleRow()})
+    saved.clear_analysis(first)
+    assert "pooled_example" not in _index(saved)["tables"]
+    assert len(saved.get_pooled_tables().file) == 1
+
+
+def test_replaced_analysis(saved: SavedCollection) -> None:
+    """Keep a row until a different run is selected."""
+    _save(saved)
+    first, second = _ids(saved)
+    run = analyze(saved.read_recording(first))
+    saved.store(first).append_run(run)
+    saved.refresh()
+    assert saved.get_file_table("example").recording_id.tolist() == [first, second]
+    saved.refresh(selections={first: run.run_id})
+    assert saved.get_file_table("example").recording_id.tolist() == [second]
+
+
+def test_replace_table(saved: SavedCollection) -> None:
+    """Replace rows and columns together, keeping the layout and other tables."""
+    class OtherRow(Model):
+        """Use different columns."""
+
+        score: float = field_info("Score.", "Example")
+
+    first, second = _ids(saved)
+    _save(saved)
+    saved.save_file_table("other", OtherRow, {first: OtherRow(score=1)})
+    layout = saved.get_nicepool_layout("example")
+    saved.save_file_table("example", OtherRow, {second: OtherRow(score=2)})
+    table = saved.get_file_table("example")
+    assert table.score.tolist() == [2] and "peak_mv" not in table
+    assert saved.get_nicepool_layout("example") == layout
+    assert saved.get_file_table("other").score.tolist() == [1]
+
+
+def test_layout_names(saved: SavedCollection) -> None:
+    """Accept a layout only for a table that exists."""
+    with pytest.raises(ValueError, match="Unknown NicePool table"):
+        saved.get_nicepool_layout("example")
+    _save(saved)
+    layout = saved.get_nicepool_layout("example")
+    for name in ("missing", "../bad"):
+        with pytest.raises(ValueError, match="Unknown NicePool table"):
+            saved.update_nicepool_layout(name, layout)
+    with pytest.raises(ValueError, match="four plots"):
+        saved.update_nicepool_layout("example", {})
+
+
+def test_rejects_rows(saved: SavedCollection) -> None:
+    """Write nothing when any row is invalid."""
+    class TextRow(Model):
+        """Allow free text."""
+
+        text: str | None = field_info("Text.", "Example", default=None)
+
+    first, second = _ids(saved)
+    saved.clear_analysis(second)
+    before = _files(saved)
+    for rows, error, match in (
+        ({}, ValueError, "No rows"),
+        ({"unknown": TextRow()}, KeyError, "Unknown recording"),
+        ({first: TextRow(), second: TextRow()}, ValueError, "b.abf has no analysis"),
+        ({first: ExampleRow()}, ValueError, "Expected a TextRow"),
+        ({first: TextRow(text="")}, ValueError, "Use None"),
+    ):
+        with pytest.raises(error, match=match):
+            saved.save_file_table("text", TextRow, rows)
+    with pytest.raises(ValueError, match="finite"):
+        ExampleRow(peak_mv=float("nan"))
+    assert _files(saved) == before
+
+
+def test_rejects_names_and_models(saved: SavedCollection) -> None:
+    """Protect built-in tables and shared columns, and require display metadata."""
+    class Clash(Model):
+        """Reuse a metadata column."""
+
+        age: float | None = field_info("Age.", "Example", default=None)
+
+    class Plain(Model):
+        """Omit the display metadata."""
+
+        value: float | None = None
+
+    class Nested(Model):
+        """Use a value that does not fit in one cell."""
+
+        value: list[int] = field_info("Values.", "Example", default=[])
+
+    class Mixed(Model):
+        """Use more than one type in a column."""
+
+        value: int | str | None = field_info("Value.", "Example", default=None)
+
+    first, _ = _ids(saved)
+    before = _files(saved)
+    for name in (*POOL_MODELS, "Luo", "", "../bad", "a b", "1a"):
+        with pytest.raises(ValueError, match="built-in|lowercase"):
+            saved.save_file_table(name, ExampleRow, {first: ExampleRow()})
+    for model, match in ((Clash, "already used.*age"), (Plain, "field_info"), (Nested, "single"),
+                         (Mixed, "single"), (Model, "subclass")):
+        with pytest.raises(ValueError, match=match):
+            saved.save_file_table("example", model, {first: model()})
+    with pytest.raises(ValueError, match="subclass"):
+        saved.save_file_table("example", dict, {first: {}})
+    assert _files(saved) == before
+
+
+def test_read_errors(saved: SavedCollection) -> None:
+    """Refuse built-in and missing names, and a CSV that disagrees with its schema."""
+    _save(saved)
+    for name in ("fi", "missing"):
+        with pytest.raises(KeyError, match="No added file table"):
+            saved.get_file_table(name)
+    path = saved._root / "sanpy2/pooled/example.csv"
+    path.write_text(path.read_text().replace("peak_mv", "other", 1))
+    with pytest.raises(ValueError, match="Invalid result columns"):
+        saved.get_file_table("example")
+
+
+def test_file_table_layout() -> None:
+    """Size the workspace by column count, always with four valid slots."""
+    for count, size in ((0, "1x1"), (1, "1x1"), (2, "1x2"), (3, "2x2"), (6, "2x2")):
+        columns = [f"c{i}" for i in range(count)]
+        layout = file_table_layout(columns)
+        assert layout["layout"] == size and len(layout["plots"]) == 4
+        assert {plot["yColumn"] for plot in layout["plots"]} == set(columns[:4] or ["sweep_count"])
+    assert get_default_layout("fi")["plots"][0]["yColumn"] == "observed_rheobase_pa"
+
+
+def test_example_script(saved: SavedCollection, monkeypatch, capsys) -> None:
+    """Run the documented public API example."""
+    script = Path(__file__).parents[1] / "scripts/add_file_table.py"
+    monkeypatch.setattr("sys.argv", [str(script), str(saved._root)])
+    runpy.run_path(str(script), run_name="__main__")
+    assert "a.abf" in capsys.readouterr().out
+    assert saved.get_file_table("example").spikes_per_sweep.tolist() == [0, 0]
+
+
+def test_csv_frame(tmp_path: Path) -> None:
+    """Read text that looks like a number or null as text."""
+    schema = ExampleRow.model_json_schema()
+    assert column_dtypes(schema) == {"peak_mv": "Float64", "sweep_total": "Int64",
+                                     "usable": "boolean", "label": "string"}
+    path = tmp_path / "rows.csv"
+    path.write_text("peak_mv,sweep_total,usable,label\n0.30000000000000004,,False,007\n,3,,NA\n")
+    frame = read_csv_frame(path, schema)
+    assert frame.peak_mv[0] == 0.1 + 0.2 and frame.sweep_total[1] == 3
+    assert frame.usable[0] == False and frame.label.tolist() == ["007", "NA"]  # noqa: E712
+    assert frame.isna().sum().sum() == 3
+    assert frame.dtypes.astype(str).tolist() == ["Float64", "Int64", "boolean", "string"]
+    header = "peak_mv,sweep_total,usable,label\n"
+    for text, match in ((header + "1,2\n", "row width"), (header + "x,,,\n", "column peak_mv"),
+                        (header + ",,maybe,\n", "column usable"), ("", "result columns")):
+        path.write_text(text)
+        with pytest.raises(ValueError, match=match):
+            read_csv_frame(path, schema)

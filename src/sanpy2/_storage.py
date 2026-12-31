@@ -32,9 +32,16 @@ def _csv_read(path: Path, model) -> tuple:
         return tuple(rows)
 
 
-def _write_schemas(schemas: Path, models: dict[str, type]) -> None:
+def _write_schemas(schemas: Path, models: dict[str, type], *, overwrite: bool = False) -> None:
+    """Write JSON row schemas, keeping existing files unless told to overwrite.
+
+    Args:
+        schemas: Destination directory.
+        models: Row models keyed by schema name.
+        overwrite: Replace existing files, for a table whose columns can change.
+    """
     missing = {name: model for name, model in models.items()
-               if not (schemas / f"{name}.json").is_file()}
+               if overwrite or not (schemas / f"{name}.json").is_file()}
     if not missing:
         return
     schemas.mkdir(parents=True, exist_ok=True)
@@ -42,4 +49,4 @@ def _write_schemas(schemas: Path, models: dict[str, type]) -> None:
         for name, model in missing.items():
             staged = Path(tmp) / f"{name}.json"
             staged.write_text(json.dumps(model.model_json_schema(), indent=2, allow_nan=False), encoding="utf-8")
-            staged.rename(schemas / staged.name)
+            staged.replace(schemas / staged.name)

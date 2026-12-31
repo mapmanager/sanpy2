@@ -420,6 +420,44 @@ one recording. A run stores spikes, QC, passive and FI together, so they are
 cleared together. The pooled tables are removed with the last run. NicePool
 layouts and the original batch report remain.
 
+### Tables added by a script
+
+`SavedCollection.save_file_table(name, model, rows)` adds a table with one row
+per analyzed file, for values a manuscript script derives from existing tables.
+`get_file_table(name)` reads it back. The script defines only its new columns
+with `Model` and `field_info`. SanPy2 adds the same shared columns as in the
+built-in pooled tables and saves the same three files, so a viewer that follows
+`sanpy2.json` can list and plot it. See `scripts/add_file_table.py`.
+
+```python
+from sanpy2.schema import Model, field_info
+
+
+class LuoRow(Model):
+    """Columns derived for one manuscript."""
+
+    spikes_per_sweep: float | None = field_info("Spike count divided by sweep count.", "Luo", default=None)
+
+
+file = saved.get_pooled_tables().file.dropna(subset="spike_count")
+rows = {row.recording_id: LuoRow(spikes_per_sweep=row.spike_count / row.sweep_count)
+        for row in file.itertuples()}
+saved.save_file_table("luo", LuoRow, rows)
+```
+
+Design decisions:
+
+- Reading uses the saved JSON schema. The script and its model are not needed
+  to open the collection. Each column must be one number, boolean or text type.
+- SanPy2 cannot recalculate the values. Metadata edits update the shared
+  columns. Clearing or replacing the analysis of a file removes its row. The
+  table is removed with its last row. Save the table after the final refresh.
+- Built-in table names and shared column names are reserved. Invalid input
+  raises an error before anything is written.
+- Saving again replaces the rows and columns but keeps the NicePool layout.
+  Update the layout when a plotted column is removed.
+- `PooledTables` still holds only the built-in tables.
+
 ## Acquisition clocks and standalone NWB export
 
 `write_nwb(recording, path)` exports the current normalized recording. It

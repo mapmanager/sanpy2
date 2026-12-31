@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add SavedCollection.save_file_table and get_file_table. A script can add a
+  table with one row per analyzed file, saved and plotted like a built-in table.
+
 - Add ExperimentalMetadata.accept, a user decision that starts as True. Add
   RecordingCollection.clear_metadata and SavedCollection.clear_analysis.
   Regenerate saved collections for the new column.
