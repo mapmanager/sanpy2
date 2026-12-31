@@ -1,8 +1,9 @@
 """Discover recordings without opening their waveforms until requested."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
+from os.path import commonpath
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import Protocol, Self
@@ -49,6 +50,11 @@ class LoaderRegistry:
         """Register supported suffixes, using ABF and NWB by default."""
         self._loaders = {key.lower(): value for key, value in
                          (loaders if loaders is not None else {".abf": AbfLoader(), ".nwb": NwbLoader()}).items()}
+
+    @property
+    def extensions(self) -> tuple[str, ...]:
+        """Return registered lowercase suffixes including the leading dot."""
+        return tuple(self._loaders)
 
     def supports(self, path: Path) -> bool:
         """Return whether a path matches a registered format."""
@@ -155,6 +161,30 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     def __post_init__(self) -> None:
         """Allocate catalog-scoped keys independent of displayed row order."""
         object.__setattr__(self, "_selection_keys", {uuid4().hex: entry for entry in self.entries})
+
+    @classmethod
+    def from_paths(cls, paths: Iterable[str | Path], *, registry: LoaderRegistry | None = None) -> Self:
+        """Catalog explicit local sources in selection order without reading files.
+
+        Args:
+            paths: Distinct paths, which may be staged later on demand.
+            registry: Optional format adapters.
+
+        Returns:
+            A collection rooted at the common parent of the selected paths.
+
+        Raises:
+            ValueError: Selection is empty, duplicated, unsupported or spans drives.
+        """
+        registry = registry if registry is not None else LoaderRegistry()
+        sources = tuple(Path(p).expanduser().absolute() for p in paths)
+        if not sources or len(set(sources)) != len(sources):
+            raise ValueError("Select one or more distinct recording paths")
+        for path in sources:
+            if not registry.supports(path):
+                raise ValueError(f"Unsupported recording format: {path.suffix!r}")
+        root = Path(commonpath([p.parent for p in sources]))
+        return cls(root, tuple(p.relative_to(root) for p in sources), registry)
 
     @classmethod
     def from_source(cls, source: str | Path, *, max_depth: int = 0,

@@ -1,0 +1,20 @@
+"""Exercise lazy selection and analysis retention using two local recording paths."""
+
+import argparse
+from pathlib import Path
+
+from sanpy2.collection import RecordingCollection
+from sanpy2.collection_session import CollectionSession
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths", nargs=2, type=Path)
+    args = parser.parse_args()
+    session = CollectionSession(RecordingCollection.from_paths(args.paths), cache_limit=1)
+    first, second = (row.item_id for row in session.catalog().rows)
+    run = session.open_recording(first).analyze_spikes()
+    session.open_recording(second).analyze_spikes()
+    if session.open_recording(first).run is not run:
+        raise RuntimeError("Analysis lost on eviction")
+    print(session.catalog().to_dataframe()[["item_id", "filename", "sweep_count", "detection_coverage"]])

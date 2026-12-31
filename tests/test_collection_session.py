@@ -1,0 +1,106 @@
+"""Exercise lazy mixed sources and bounded interactive recording lifetimes."""
+
+import gc
+from pathlib import Path
+import weakref
+
+import numpy as np
+from pyabf.abfWriter import writeABF1
+import pytest
+
+from sanpy2.collection import LoaderRegistry, RecordingCollection
+from sanpy2.collection_session import CollectionSession
+from sanpy2.exporters.nwb import write_nwb
+from sanpy2.loading import load_recording
+from sanpy2.native_analysis.parameters import DetectionParameters
+
+
+def test_mixed_session(tmp_path: Path) -> None:
+    """Stage sources on demand and recover independent snapshots after eviction."""
+    abf = Path(__file__).parent / "data/abf/2021_07_20_0010.abf"
+    nwb = tmp_path / "second.nwb"
+    session = CollectionSession(RecordingCollection.from_paths([abf, nwb]), cache_limit=1)
+    first, second = session.catalog().rows
+    assert session.required_entry("R000002") == session.collection.entries[1]
+    assert (first.format, second.format) == ("abf", "nwb")
+    assert second.sweep_count is None
+    assert session.get_run("R000002") is None
+    active = session.open_recording("R000001")
+    assert session.open_recording("R000001") is active
+    with pytest.raises(RuntimeError):
+        session.open_recording("R000002")
+    assert session.open_recording("R000001") is active
+    write_nwb(active.recording, nwb)
+    wave = weakref.ref(active.recording.sweeps[0].voltage.values)
+    run = active.analyze_spikes()
+    del active
+    other = session.open_recording("R000002").analyze_spikes(DetectionParameters(dvdt_threshold=30))
+    gc.collect()
+    assert wave() is None
+    assert session.required_entry("R000001") == session.collection.entries[0]
+    assert session.required_entry("R000002") is None
+    assert session.get_run("R000001") is run
+    assert [row.run_id for row in session.catalog().rows] == [run.run_id, other.run_id]
+    assert session.open_recording("R000001").run is run
+    assert session.open_recording("R000002").run is other
+
+
+def test_selection_and_change_detection(tmp_path: Path) -> None:
+    """Keep same-name sources separate and reject changed samples on reentry."""
+    a, b = (tmp_path / name / "same.abf" for name in ("a", "b"))
+    for path in (a, b):
+        path.parent.mkdir()
+        writeABF1(np.zeros((2, 1600)), str(path), 10_000, units="mV")
+    assert {".abf", ".nwb"} <= set(LoaderRegistry().extensions)
+    for paths in ([], [a, a], [a.with_suffix(".txt")]):
+        with pytest.raises(ValueError):
+            RecordingCollection.from_paths(paths)
+    session = CollectionSession(RecordingCollection.from_paths([a, b]))
+    with pytest.raises(KeyError):
+        session.open_recording("unknown")
+    with pytest.raises(ValueError):
+        session.set_cache_limit(0)
+    run = session.open_recording("R000001").analyze_spikes()
+    live = session.open_recording("R000002")
+    session.set_cache_limit(1)
+    changed = np.zeros((2, 1600))
+    changed[-1, -1] = 1.0
+    writeABF1(changed, str(a), 10_000, units="mV")
+    with pytest.raises(ValueError, match="changed"):
+        session.open_recording("R000001")
+    assert session.get_run("R000001") is run
+    assert session.open_recording("R000002") is live
+
+
+def test_group_identity_and_lru(tmp_path: Path) -> None:
+    """Expand one source without renumbering other rows or reloading resident groups."""
+    from sanpy2.recording import Recording
+
+    class GroupLoader:
+        """Return two groups per source to exercise the collection adapter."""
+
+        calls = 0
+
+        def open(self, path: Path) -> Recording:
+            """Load a small recording through the public API."""
+            return load_recording(path)
+
+        def open_recordings(self, path: Path) -> tuple[Recording, ...]:
+            """Simulate an adapter that discovers sibling recordings together."""
+            self.calls += 1
+            return self.open(path), self.open(path)
+
+    loader = GroupLoader()
+    source = tmp_path / "groups.abf"
+    writeABF1(np.zeros((2, 1600)), str(source), 10_000, units="mV")
+    collection = RecordingCollection.from_paths(
+        [source, tmp_path / "later.abf"], registry=LoaderRegistry({".abf": loader}))
+    session = CollectionSession(collection)
+    run = session.open_recording("R000001").analyze_spikes()
+    assert [row.item_id for row in session.catalog().rows] == ["R000001", "R000001G2", "R000002"]
+    sibling = session.open_recording("R000001G2")
+    session.set_cache_limit(1)
+    assert session.open_recording("R000001G2") is sibling
+    assert loader.calls == 1
+    assert session.open_recording("R000001").run is run
+    assert loader.calls == 2

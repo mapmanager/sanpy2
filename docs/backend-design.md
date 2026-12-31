@@ -554,3 +554,34 @@ and inspectors. Set an explicit title on the field when the generated wording
 is ambiguous. Spike overlays retain short `gui_axis_label` names. Pooled
 schemas provide standalone `gui_axis_label` strings including applicable units.
 Both the runtime API and native export use the model schemas.
+
+### Interactive local collections
+
+Use `LoaderRegistry().extensions` for file selection. Pass ordered local paths
+to `RecordingCollection.from_paths()` or discover a folder with `from_folder()`.
+A `sanpy2.collection_session.CollectionSession` starts with a source-only
+`catalog()`. On first open it expands a multi-group source in place. Existing
+item keys remain stable across sorting, expansion and cache eviction.
+
+```python
+from sanpy2.collection import RecordingCollection
+from sanpy2.collection_session import CollectionSession
+
+session = CollectionSession(RecordingCollection.from_paths(paths), cache_limit=2)
+item = session.catalog().rows[0].item_id
+run = session.open_recording(item).analyze_spikes()
+```
+
+For on-demand staging, `required_entry(item)` returns the relative source
+path on a miss and None on a hit. Stage at the same location on each miss.
+The loader reads all groups of the selected file. The cache limit counts
+resident recordings after each open, not transient loader memory. Borrow
+the returned AnalysisSession per operation. External references can pin
+waveforms beyond eviction and detached sessions no longer update the catalog.
+
+Eviction keeps the row and immutable AnalysisRun. Use `get_run(item)` to
+inspect it without reading waveforms. Reopening checks provenance (excluding
+ingestion time), sweep identities, epochs, NWB references and sample buffers
+against an in-memory digest before restoring the original identity and run.
+This avoids a second file read. Snapshots persist only for the session lifetime.
+See `scripts/inspect_collection_session.py` for a two-source eviction exercise.
