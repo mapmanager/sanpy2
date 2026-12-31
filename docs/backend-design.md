@@ -520,7 +520,9 @@ The installed Pydantic models define runtime behavior. Optional descriptive
 additions such as `user_1` may use a meaningful default such as None when
 absent. These additions alone do not change the analysis results version.
 Runtime edits and loads reject unknown keys. A missing required value is
-an error. CSV readers require the declared headers in order.
+an error. CSV writers emit columns in model field order. Readers match by
+name and require every declared column exactly once, in any order, with no
+extra columns.
 
 ### Independent spike comparison
 

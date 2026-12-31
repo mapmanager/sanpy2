@@ -259,3 +259,35 @@ def test_catalog_presentation(batch: Path) -> None:
     assert table.read_bytes() == before
     assert not saved.to_table().column_schema["genotype"]["gui_visible_by_default"]
     assert saved.to_table().column_schema == _json(batch / "sanpy2/schemas/collection.json")["properties"]
+
+
+def test_reordered_csv_columns(batch: Path) -> None:
+    """Reordering headers with their values preserves catalog rows and native results."""
+    saved = SavedCollection.open(batch)
+    rows = saved.to_table().rows
+    key = rows[0].recording_id
+    run = saved.read_run(key)
+    assert run is not None
+    tables = saved.store(key).path / "sanpy2" / "analysis" / "runs" / run.run_id / "tables"
+    for path in (batch / "sanpy2/collection.csv", tables / "file.csv"):
+        with path.open(newline="") as stream:
+            data = list(csv.reader(stream))
+        with path.open("w", newline="") as stream:
+            csv.writer(stream).writerows(row[::-1] for row in data)
+
+    reopened = SavedCollection.open(batch)
+    assert reopened.to_table().rows == rows
+    assert reopened.read_run(key) == run
+
+
+def test_invalid_csv_headers(batch: Path) -> None:
+    """Reject absent, missing, unexpected and duplicate collection headers."""
+    path = batch / "sanpy2/collection.csv"
+    with path.open(newline="") as stream:
+        fields = next(csv.reader(stream))
+    for headers in ([], fields[:-1], [*fields[:-1], "unknown"], [*fields, fields[0]]):
+        with path.open("w", newline="") as stream:
+            if headers:
+                csv.writer(stream).writerow(headers)
+        with pytest.raises(ValueError, match="Invalid result columns"):
+            SavedCollection.open(batch)
