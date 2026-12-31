@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from sanpy2.analysis.pooling import POOL_MODELS, Fragment, PooledTable, item_key
+from sanpy2.nicepool.presets import preset_list
 from sanpy2.epochs import EpochTable
 from sanpy2.collection import CollectionTable, RecordingCollection
 from sanpy2.native_analysis.analyzer import AnalysisSession
@@ -130,7 +131,8 @@ class CollectionSession:
             fragment = Fragment(row, run, self._items[row.item_id].epochs)
             data.extend(result.model_dump(mode="json") for result in fragment.rows(name))
         layout = self.collection.get_nicepool_layout(name, rows=data)
-        return PooledTable(data, model.model_json_schema(), layout)
+        presets = preset_list(self.collection.get_nicepool_presets(name))
+        return PooledTable(data, model.model_json_schema(), layout, presets)
 
     def required_entry(self, item_id: str) -> Path | None:
         """Return the entry to stage relative to the collection root, or None on cache hit.

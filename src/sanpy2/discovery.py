@@ -43,6 +43,7 @@ class TableLink(Model):
     path: str
     schema_path: str
     nicepool_state_path: str | None = None
+    nicepool_presets_path: str | None = None
 
 
 class _Index(Model):

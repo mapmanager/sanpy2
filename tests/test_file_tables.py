@@ -87,7 +87,7 @@ def test_saved_like_a_built_in_table(saved: SavedCollection) -> None:
     _save(saved)
     link = _index(saved)["tables"]["pooled_example"]
     built_in = _index(saved)["tables"]["pooled_fi"]
-    assert link == {key: value.replace("fi", "example") for key, value in built_in.items()}
+    assert link == {key: value.replace("fi", "example") if value else None for key, value in built_in.items()}
     jsonschema.validate(_index(saved), json.loads((saved._root / _index(saved)["schema_path"]).read_bytes()))
     field = json.loads((saved._root / link["schema_path"]).read_bytes())["properties"]["peak_mv"]
     assert (field["title"], field["units"], field["gui_axis_label"]) == ("Peak", "mV", "Peak (mV)")
@@ -356,3 +356,58 @@ def test_example_script(saved: SavedCollection, monkeypatch, capsys) -> None:
     module = runpy.run_path(str(script), run_name="__main__")
     assert "a.abf" in capsys.readouterr().out
     assert saved.get_file_table("example", module["ExampleRow"]).spikes_per_sweep.tolist() == [0, 0]
+
+
+def test_named_presets(saved: SavedCollection) -> None:
+    """Keep added-table and built-in presets through edits and re-publication."""
+    _save(saved)
+    for name in ("example", "spikes"):
+        state = saved.get_nicepool_layout(name)
+        saved.update_nicepool_presets(name, {"B": state, "A": state})
+        saved.update_metadata(_ids(saved)[0], condition="changed")
+        _save(saved)
+        saved.refresh()
+        saved.refresh_nicepool_defaults()
+        reopened = SavedCollection.open(saved._root)
+        presets = reopened.get_nicepool_presets(name)
+        assert list(presets) == ["B", "A"]
+        assert presets["B"] == state
+        link = _index(saved)["tables"][f"pooled_{name}"]["nicepool_presets_path"]
+        path = saved._root / link
+        before = path.read_bytes()
+        for label in ("", "Default", " leading"):
+            with pytest.raises(ValueError):
+                saved.update_nicepool_presets(name, {label: state})
+        state["plots"][0]["yColumn"] = "missing"
+        with pytest.raises(ValueError, match="missing columns"):
+            saved.update_nicepool_presets(name, {"Invalid": state})
+        assert path.read_bytes() == before
+        path.write_text(json.dumps(json.loads(before) * 2))
+        with pytest.raises(ValueError, match="duplicate"):
+            saved.get_nicepool_presets(name)
+        saved.update_nicepool_presets(name, {})
+        saved.refresh()
+        assert not path.exists()
+        assert _index(saved)["tables"][f"pooled_{name}"]["nicepool_presets_path"] is None
+
+
+def test_visual_refresh(saved: SavedCollection) -> None:
+    """Upgrade presentation only, with opt-in replacement of initial layouts."""
+    _save(saved)
+    root = saved._root
+    layout = saved.get_nicepool_layout("spikes")
+    layout["plots"][0]["pointSize"] = 13
+    saved.update_nicepool_layout("spikes", layout)
+    saved.update_nicepool_presets("spikes", {})
+    index = _index(saved)
+    index["tables"] = dict(reversed(index["tables"].items()))
+    (root / "sanpy2.json").write_text(json.dumps(index))
+    csvs = {p: p.read_bytes() for p in root.rglob("*.csv")}
+    saved.refresh_nicepool_defaults()
+    assert saved.get_nicepool_layout("spikes") == layout
+    assert len(saved.get_nicepool_presets("spikes")) == 5
+    names = [key[7:] for key in _index(saved)["tables"] if key.startswith("pooled_")]
+    assert names == [*POOL_MODELS, "example"]
+    saved.refresh_nicepool_defaults(replace_layouts=("file", "spikes", "passive"))
+    assert saved.get_nicepool_layout("spikes") == get_default_layout("spikes")
+    assert csvs == {p: p.read_bytes() for p in root.rglob("*.csv")}

@@ -261,3 +261,10 @@ the collection's `sanpy2.json`. For example, `tables.pooled_spikes` points to
 the table data. The component owns its state version. Missing presentation
 state never prevents reading a CSV. A recording-only collection can retain
 runner overrides before the first analysis publishes pooled table links.
+
+A pooled link may also have `nicepool_presets_path`, for example
+`sanpy2/nicepool/spikes.presets.json`. The file is an ordered array of
+NicePool version 1 presets. Each object contains `schemaVersion`, a unique
+`name` and a full `state` with four plot slots. Register the initial layout
+as Default, followed by these additional presets. Use the order of pooled
+links emitted by the writer for the table menu. The first entry is file.

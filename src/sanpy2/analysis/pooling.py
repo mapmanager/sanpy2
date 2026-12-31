@@ -52,8 +52,11 @@ def _model(name: str, result: type[Model]) -> type[Model]:
     return create_model(name, __base__=PoolIdentity, **{k: (v.annotation, v) for k, v in fields.items()})
 
 
-POOL_MODELS = {name: _model(f"Pooled{model.__name__}", model) for name, model in ROW_MODELS.items()}
-POOL_MODELS["epochs"] = _model("PooledEpoch", Epoch)
+_RESULTS = {**ROW_MODELS, "epochs": Epoch}
+POOL_MODELS = {
+    name: _model(f"Pooled{_RESULTS[name].__name__}", _RESULTS[name])
+    for name in ("file", "sweeps", "epochs", "spikes", "passive", "fi_steps", "fi", "qc", "issues")
+}
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,7 @@ class PooledTable:
     data: list[dict[str, Any]]
     schema: dict[str, Any]
     layout: dict[str, Any]
+    presets: list[dict[str, Any]]
 
 
 @dataclass(frozen=True)

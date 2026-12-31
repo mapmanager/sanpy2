@@ -228,3 +228,41 @@ def test_accept_never_filters(tmp_path: Path) -> None:
         results.append((row.spike_count, {name: len(getattr(tables, name)) for name in POOL_MODELS}))
     assert results[0] == results[1]
     assert results[0][0] > 0 and results[0][1]["passive"] > 0
+
+
+def test_default_workspaces() -> None:
+    """Check the full menu against the actual measurement columns."""
+    from sanpy2.nicepool.layouts import layout_columns
+
+    catalog = RecordingCollection.from_folder(Path(__file__).parent / "data/abf")
+    assert tuple(POOL_MODELS) == ("file", "sweeps", "epochs", "spikes", "passive", "fi_steps", "fi", "qc", "issues")
+    for name, model in POOL_MODELS.items():
+        initial = catalog.get_nicepool_layout(name)
+        presets = catalog.get_nicepool_presets(name)
+        assert len(presets) == {"spikes": 5, "passive": 2, "fi_steps": 2}.get(name, 0)
+        for state in [initial, *presets.values()]:
+            assert layout_columns(state) <= model.model_fields.keys()
+            assert all(not p["showLegend"] for p in state["plots"])
+            if name == "spikes":
+                assert "spike_id" not in layout_columns(state)
+    assert [p["plotType"] for p in catalog.get_nicepool_layout("file")["plots"]] == [
+        "scatter", "histogram", "histogram", "scatter"]
+
+
+def test_preset_export(tmp_path: Path) -> None:
+    """Keep live and saved presets independent of mutations to caller data."""
+    from sanpy2.collection_session import CollectionSession
+
+    writeABF1(np.zeros((2, 1600)), str(tmp_path / "quiet.abf"), 10_000, units="mV")
+    catalog = RecordingCollection.from_folder(tmp_path)
+    presets = catalog.get_nicepool_presets("passive")
+    catalog.update_nicepool_presets("passive", {"Custom": presets["Sag"]})
+    presets["Sag"]["plots"].clear()
+    live = CollectionSession(catalog).get_pooled_table("passive")
+    root = tmp_path / "batch"
+    item, = CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr")
+    assert item.error is None
+    link = _json(root / "sanpy2.json")["tables"]["pooled_passive"]
+    assert _json(root / link["nicepool_presets_path"]) == live.presets
+    assert live.presets[0]["name"] == "Custom"
+    assert len(live.presets[0]["state"]["plots"]) == 4

@@ -593,8 +593,35 @@ Native plots reuse packaged NicePool styling with axes from native columns. Each
 collection accepts overrides before export. During initial pooling, the writer
 chooses alternate axes for unavailable measurements in default panels while
 streaming the rows. An explicit runner layout always wins. Once written,
-layouts survive table refreshes. SavedCollection edits replace a single JSON
-file without repeating analysis. Browser interactions remain session-local.
+layouts survive table refreshes. Browser interactions remain session-local.
+
+`POOL_MODELS` defines menu order for native exports and live sessions, starting
+with file. Each table has an initial layout (Default) and optional named
+workspaces. Python expands the axes and filters in `nicepool/presets.json`
+into complete NicePool states. Spike time is relative to each sweep.
+Presentation filters do not change the scientific results.
+
+```python
+presets = collection.get_nicepool_presets("spikes")
+view = collection.get_nicepool_layout("spikes")
+for plot in view["plots"]:
+    plot["preFilters"] = {"epoch_role": "stim"}
+presets["Stimulus spikes"] = view
+collection.update_nicepool_presets("spikes", presets)
+```
+
+The setter replaces the ordered mapping. Pass `{}` to clear it. The name
+`Default` is reserved for the initial layout. On a saved collection, script
+tables support the same calls after creation. Remove or update incompatible
+presets before replacing a script table with different columns.
+
+For an existing export, `saved.refresh_nicepool_defaults()` reorders links
+and installs absent preset lists, including previously cleared lists.
+It preserves named lists and initial layouts already present. To reset
+specific built-in initial layouts too, pass
+`replace_layouts=("file", "spikes", "passive")`. This explicitly overwrites
+those layouts, including any customizations. The operation never opens
+waveforms or rewrites measurements.
 
 ## Versioning and dependencies
 

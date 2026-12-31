@@ -1,0 +1,44 @@
+{
+  "spikes": {
+    "Spike kinetics": {"axes": [
+      ["threshold_s", "upstroke_dvdt"], ["threshold_s", "downstroke_dvdt"],
+      ["threshold_s", "upstroke_downstroke_ratio"], ["threshold_s", "peak_mv"]
+    ]},
+    "Spike widths": {"axes": [
+      ["threshold_s", "hw10_s"], ["threshold_s", "hw20_s"],
+      ["threshold_s", "hw50_s"], ["threshold_s", "hw90_s"]
+    ]},
+    "Fast AHP": {"axes": [
+      ["threshold_s", "fast_ahp_mv"], ["threshold_s", "fast_ahp_amplitude_mv"],
+      ["threshold_s", "fast_ahp_latency_s"], ["threshold_s", "fast_ahp_hw50_s"]
+    ]},
+    "Firing dynamics": {"axes": [
+      ["threshold_s", "isi_s"], ["threshold_s", "instantaneous_frequency_hz"],
+      ["isi_s", "threshold_mv"], ["isi_s", "height_mv"]
+    ]},
+    "Spike feature relationships": {"axes": [
+      ["threshold_mv", "height_mv"], ["upstroke_dvdt", "downstroke_dvdt"],
+      ["hw50_s", "upstroke_dvdt"], ["height_mv", "fast_ahp_amplitude_mv"]
+    ]}
+  },
+  "passive": {
+    "Stimulus passive": {"preFilters": {"role": "stim"}, "axes": [
+      ["delta_current_pa", "delta_voltage_mv"], ["delta_current_pa", "input_resistance_mohm"],
+      ["delta_current_pa", "tau_s"], ["delta_current_pa", "steady_mv"]
+    ]},
+    "Sag": {"preFilters": {"role": "stim"}, "axes": [
+      ["delta_current_pa", "sag_mv"], ["delta_current_pa", "sag_ratio"],
+      ["delta_current_pa", "sag_latency_s"], ["delta_current_pa", "sag_min_mv"]
+    ]}
+  },
+  "fi_steps": {
+    "Firing frequencies": {"axes": [
+      ["delta_current_pa", "first_frequency_hz"], ["delta_current_pa", "second_frequency_hz"],
+      ["delta_current_pa", "last_frequency_hz"], ["delta_current_pa", "mean_instantaneous_frequency_hz"]
+    ]},
+    "Interspike intervals": {"axes": [
+      ["delta_current_pa", "first_isi_s"], ["delta_current_pa", "second_isi_s"],
+      ["delta_current_pa", "last_isi_s"], ["delta_current_pa", "mean_isi_s"]
+    ]}
+  }
+}

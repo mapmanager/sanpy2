@@ -217,7 +217,8 @@ class CollectionAnalyzer:
                     row = collection_row(output_dir, item.output_path, report.run_id)
                     rows.append(row.model_copy(update={"item_id": item.fragment.row.item_id}))
                 yield item
-        publish_collection(output_dir, rows, visibility=collection._visibility, layouts=collection._layouts, batch=True)
+        publish_collection(output_dir, rows, visibility=collection._visibility, layouts=collection._layouts,
+                           presets=collection._presets, batch=True)
 
     @staticmethod
     def _results(

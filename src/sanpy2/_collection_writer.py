@@ -13,6 +13,7 @@ from sanpy2._storage import _csv_write, _write_schemas
 from sanpy2.analysis.pooling import Fragment, POOL_MODELS
 from sanpy2.discovery import BatchReportRow, CollectionIndex, TableLink, WaveformBackend, _publish_index
 from sanpy2.nicepool.layouts import DefaultLayout, Layout, layout_path, save_layout
+from sanpy2.nicepool.presets import Presets, default_presets, preset_path, write_presets
 from sanpy2.native import NativeStore
 from sanpy2.recording import Recording, SavedRecordingRow
 
@@ -41,7 +42,8 @@ def table_link(name: str) -> TableLink:
     return TableLink(path=f"sanpy2/{name}.csv", schema_path=f"sanpy2/schemas/{name}.json")
 
 
-def publish_collection(root: Path, rows: list[SavedRecordingRow], *, visibility: dict[str, bool], layouts: dict[str, Layout], batch: bool = False) -> None:
+def publish_collection(root: Path, rows: list[SavedRecordingRow], *, visibility: dict[str, bool], layouts: dict[str, Layout],
+                       presets: dict[str, Presets], batch: bool = False) -> None:
     """Publish discovery last. Only an analysis batch has an execution report."""
     schemas = {"collection": SavedRecordingRow, "collection_index": CollectionIndex}
     tables = {"collection": table_link("collection")}
@@ -53,6 +55,8 @@ def publish_collection(root: Path, rows: list[SavedRecordingRow], *, visibility:
     write_visibility(root, visibility)
     for name, state in layouts.items():
         save_layout(root, layout_path(name), state)
+    for name in POOL_MODELS:
+        write_presets(root, name, presets[name] if name in presets else default_presets(name))
     write_pools(root, rows, tables)
     _publish_index(root, CollectionIndex(tables=tables))
 
@@ -97,7 +101,9 @@ def write_pools(root: Path, rows: list[SavedRecordingRow], tables: dict[str, Tab
                 writers[name].writeheader()
                 tables[f"pooled_{name}"] = TableLink(path=f"sanpy2/pooled/{path.name}",
                                                      schema_path=f"sanpy2/schemas/pooled_{name}.json",
-                                                     nicepool_state_path=layout_path(name))
+                                                     nicepool_state_path=layout_path(name),
+                                                     nicepool_presets_path=preset_path(name)
+                                                     if (root / preset_path(name)).exists() else None)
             for fragment in chain((first,), fragments):
                 for name, writer in writers.items():
                     for result in fragment.rows(name):

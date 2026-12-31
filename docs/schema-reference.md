@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2026-12-31 21:30:35 UTC.
+Generated from the Pydantic models on 2026-12-31 23:18:18 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `e4b6797f3c16e498b89122634cbef67fdcc29002` (working tree has changes).
+Git source `b24c13d468a1ba18005cf6c2ed0c5d79b37144bc` (working tree has changes).
 
 ## Field metadata
 
@@ -913,6 +913,7 @@ Relative links to a CSV, its row schema and optional NicePool workspace.
 | path | Required | — | — | — | — | — | `str` |
 | schema_path | Required | — | — | — | — | — | `str` |
 | nicepool_state_path | null | — | — | — | — | — | `str \| None` |
+| nicepool_presets_path | null | — | — | — | — | — | `str \| None` |
 
 ## CollectionIndex
 

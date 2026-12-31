@@ -18,7 +18,8 @@ _NAMES = {p.name[:-5] for p in _DEFAULTS.iterdir() if p.name.endswith(".json")}
 # Reuse the scatter workspace styling for native measurements.
 _AXES = {
     "sweeps": [("sweep_id", "spike_count")],
-    "passive": [("sweep_id", y) for y in ("resting_mv", "input_resistance_mohm", "tau_s", "tau_fit_rmse_mv")],
+    "passive": [("baseline_mv", "input_resistance_mohm"), ("baseline_mv", "tau_s"),
+                ("input_resistance_mohm", "tau_s"), ("tau_s", "tau_fit_rmse_mv")],
     "qc": [("sweep_id", y) for y in ("pre_rms_mv", "post_rms_mv", "delta_vm_mv", "delta_rms_mv")],
     "fi_steps": [("delta_current_pa", y) for y in ("frequency_hz", "first_spike_latency_s",
                                                    "first_last_frequency_ratio", "first_second_frequency_ratio")],
@@ -52,13 +53,20 @@ def get_default_layout(name: str) -> Layout:
     state = json.loads(_DEFAULTS.joinpath(f"{template}.json").read_bytes())
     for plot in state["plots"]:
         plot["showHover"] = False
+        plot["showLegend"] = False
+    if name == "file":
+        for plot, (kind, x, y) in zip(state["plots"], (
+            ("scatter", "sweep_count", "spike_count"),
+            ("histogram", "spike_count", "spike_count"),
+            ("histogram", "sweep_count", "sweep_count"),
+            ("scatter", "detection_success_count", "spike_count"),
+        ), strict=True):
+            plot.update(plotType=kind, xColumn=x, yColumn=y, groupColumn=None, colorColumn=None)
     if axes:
         # NicePool validates four slots even when the layout shows only one.
         state["layout"] = {1: "1x1", 2: "1x2", 4: "2x2"}[len(axes)]
         for plot, (x, y) in zip(state["plots"], cycle(axes)):
             plot.update(xColumn=x, yColumn=y)
-            if name == "fi":
-                plot["showLegend"] = False
             if name == "issues":
                 plot["groupColumn"] = "owner"
             if name == "passive":
@@ -83,6 +91,15 @@ def file_table_layout(columns: list[str]) -> Layout:
     return state
 
 
+def validate_layout(layout: Layout) -> None:
+    """Reject incomplete NicePool workspace envelopes before saving."""
+    if (not isinstance(layout, dict) or layout.get("schemaVersion") != 1
+            or not isinstance(layout.get("layout"), str)
+            or not isinstance(layout.get("plots"), list) or len(layout["plots"]) != 4
+            or not all(isinstance(p, dict) for p in layout["plots"])):
+        raise ValueError("Expected NicePool workspace state version 1 with four plots")
+
+
 def layout_columns(layout: Layout) -> set[str]:
     """Return every column a layout uses, including in hidden plots and filters.
 
@@ -99,7 +116,7 @@ def layout_columns(layout: Layout) -> set[str]:
     return columns - {None}
 
 
-def save_layout(root: Path, relative: str, layout: Layout) -> None:
+def save_layout(root: Path, relative: str, layout: Layout | list[Layout]) -> None:
     """Replace one JSON document without exposing a partial write.
 
     Args:
@@ -171,11 +188,7 @@ class CollectionLayouts:
             ValueError: Unknown pool or invalid workspace envelope.
         """
         relative = self._layout_path(name)
-        if (not isinstance(layout, dict) or layout.get("schemaVersion") != 1
-                or not isinstance(layout.get("layout"), str)
-                or not isinstance(layout.get("plots"), list) or len(layout["plots"]) != 4
-                or not all(isinstance(p, dict) for p in layout["plots"])):
-            raise ValueError("Expected NicePool workspace state version 1 with four plots")
+        validate_layout(layout)
         if self._root is not None:
             save_layout(self._root, relative, layout)
         else:

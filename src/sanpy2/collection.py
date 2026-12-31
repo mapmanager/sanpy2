@@ -8,6 +8,7 @@ CollectionAnalyzer can also analyze and save in one step.
 """
 
 import json
+from copy import deepcopy
 import logging
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -23,11 +24,12 @@ import yaml
 
 from sanpy2._collection_writer import collection_row, publish_collection, save_group, write_pools, write_visibility
 from sanpy2._file_tables import file_table_model, is_file_table, refresh_file_tables, write_file_table
-from sanpy2._storage import _csv_read, _csv_write
+from sanpy2._storage import _csv_read, _csv_write, _write_schemas
 from sanpy2.analysis.epoch_inference import infer_epoch_roles
 from sanpy2.native_analysis.run import AnalysisRun
 from sanpy2.analysis.pooling import POOL_MODELS, PooledTables, item_key
-from sanpy2.nicepool.layouts import CollectionLayouts, Layout
+from sanpy2.nicepool.layouts import CollectionLayouts, Layout, DefaultLayout, layout_path, save_layout
+from sanpy2.nicepool.presets import Presets, default_presets, preset_path, read_presets, validate_presets, write_presets
 from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, BatchReportRow, CollectionIndex, WaveformBackend, _publish_index
 from sanpy2.native import NativeStore
 from sanpy2.loaders.abf import AbfLoader
@@ -168,6 +170,7 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     _source_url: str | None = None
     _manifest: dict[PurePosixPath, ManifestAsset] = field(default_factory=dict, repr=False, compare=False)
     _visibility: dict[str, bool] = field(default_factory=dict, init=False, compare=False)
+    _presets: dict[str, Presets] = field(default_factory=dict, init=False, compare=False, repr=False)
     _layouts: dict[str, Layout] = field(default_factory=dict, init=False, compare=False, repr=False)
     _overrides: dict[tuple[Path, int], dict[str, str | bool | None]] = field(
         default_factory=dict, init=False, compare=False, repr=False)
@@ -227,6 +230,32 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
         for entry in self.entries:
             yield from self.open_groups(entry)
 
+    def get_nicepool_presets(self, name: str) -> Presets:
+        """Return independent named workspaces for a built-in pooled table.
+
+        Args:
+            name: Table name without the pooled prefix.
+
+        Returns:
+            Additional layouts in menu order.
+        """
+        layout_path(name)
+        return deepcopy(self._presets[name]) if name in self._presets else default_presets(name)
+
+    def update_nicepool_presets(self, name: str, presets: Presets) -> None:
+        """Replace named workspaces for live sessions and future exports.
+
+        Args:
+            name: Built-in table name.
+            presets: Ordered name-to-layout mapping. An empty mapping disables presets.
+
+        Raises:
+            ValueError: Unknown table or invalid preset.
+        """
+        layout_path(name)
+        validate_presets(presets, POOL_MODELS[name].model_fields)
+        self._presets[name] = deepcopy(presets)
+
     def metadata_table(self) -> CollectionTable:
         """List source assets without opening files or downloading waveforms.
 
@@ -282,7 +311,7 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
                 for group, recording in enumerate(self.open_groups(entry)):
                     target = save_group(root, index, group, recording, waveform_backend)
                     rows.append(collection_row(root, target, None).model_copy(update={"item_id": item_key(index, group)}))
-            publish_collection(root, rows, visibility=self._visibility, layouts=self._layouts)
+            publish_collection(root, rows, visibility=self._visibility, layouts=self._layouts, presets=self._presets)
             root.rename(path)
         return SavedCollection.open(path)
 
@@ -599,6 +628,78 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             raise KeyError(f"No added file table: {name}")
         joined = file_table_model(name, model)
         return model_frame(joined, _csv_read(self._root / f"sanpy2/pooled/{name}.csv", joined))
+
+    def get_nicepool_presets(self, name: str) -> Presets:
+        """Read additional saved workspaces without opening the pooled CSV.
+
+        Args:
+            name: Built-in or script-defined table name.
+
+        Returns:
+            Detached layouts in menu order.
+        """
+        self._layout_path(name)
+        return read_presets(self._root, name)
+
+    def update_nicepool_presets(self, name: str, presets: Presets) -> None:
+        """Replace the saved presets without rewriting data or the initial layout.
+
+        Args:
+            name: Built-in or script-defined table name.
+            presets: Ordered name-to-layout mapping. Pass an empty mapping to remove.
+
+        Raises:
+            ValueError: Unknown table or invalid preset.
+        """
+        self._layout_path(name)
+        index = self._read_index()
+        key = f"pooled_{name}"
+        schema = self._root / f"sanpy2/schemas/{key}.json"
+        columns = POOL_MODELS[name].model_fields if name in POOL_MODELS else json.loads(schema.read_bytes())["properties"]
+        validate_presets(presets, columns)
+        write_presets(self._root, name, presets)
+        if key in index.tables:
+            index.tables[key] = index.tables[key].model_copy(update={
+                "nicepool_presets_path": preset_path(name) if presets else None})
+            _publish_index(self._root, index)
+        if not presets:
+            (self._root / preset_path(name)).unlink(missing_ok=True)
+
+    def refresh_nicepool_defaults(self, *, replace_layouts: tuple[str, ...] = ()) -> None:
+        """Install missing presets and restore built-in table order without analysis.
+
+        Args:
+            replace_layouts: Explicit built-in initial layouts to reset. Existing
+                named presets and script-defined tables are always preserved.
+
+        Raises:
+            ValueError: A requested layout is not a published built-in table.
+        """
+        index = self._read_index()
+        tables = index.tables
+        builtins = [name for name in POOL_MODELS if f"pooled_{name}" in tables]
+        if set(replace_layouts) - set(builtins):
+            raise ValueError("Only published built-in layouts can be reset")
+        ordered = {key: link for key, link in tables.items() if not key.startswith("pooled_")}
+        for name in builtins:
+            key = f"pooled_{name}"
+            link = tables[key]
+            if name in replace_layouts:
+                default = DefaultLayout(name)
+                if name in ("epochs", "passive"):
+                    for row in _csv_read(self._csv_path(self._root, link.path), POOL_MODELS[name]):
+                        default.observe(row.model_dump())
+                save_layout(self._root, layout_path(name), default.resolve())
+            if not link.nicepool_presets_path:
+                path = preset_path(name)
+                if not (self._root / path).exists():
+                    write_presets(self._root, name, default_presets(name))
+                if (self._root / path).exists():
+                    link = link.model_copy(update={"nicepool_presets_path": path})
+            ordered[key] = link
+        ordered.update({key: value for key, value in tables.items() if key not in ordered})
+        _write_schemas(self._root / "sanpy2/schemas", {"collection_index": CollectionIndex}, overwrite=True)
+        _publish_index(self._root, index.model_copy(update={"tables": ordered}))
 
     def _layout_path(self, name: str) -> str:
         """Resolve built-in and added tables to their layout files.

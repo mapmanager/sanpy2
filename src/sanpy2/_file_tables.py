@@ -22,6 +22,7 @@ from sanpy2._storage import _write_schemas
 from sanpy2.analysis.pooling import _SUMMARY_FIELDS, POOL_MODELS, PoolIdentity, _model
 from sanpy2.discovery import TableLink
 from sanpy2.nicepool.layouts import file_table_layout, layout_columns, save_layout
+from sanpy2.nicepool.presets import preset_path, read_presets, validate_presets
 from sanpy2.recording import SavedRecordingRow
 from sanpy2.schema import Model
 from sanpy2.tables import model_frame
@@ -120,7 +121,10 @@ def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError("Each column must hold a single number, boolean or text type") from error
 
-    link = TableLink(path=f"sanpy2/pooled/{name}.csv", schema_path=f"sanpy2/schemas/pooled_{name}.json",
+    presets = read_presets(root, name)
+    validate_presets(presets, joined.model_fields)
+    link = TableLink(nicepool_presets_path=preset_path(name) if presets else None,
+                     path=f"sanpy2/pooled/{name}.csv", schema_path=f"sanpy2/schemas/pooled_{name}.json",
                      nicepool_state_path=f"sanpy2/nicepool/{name}.json")
     _write_schemas(root / "sanpy2/schemas", {f"pooled_{name}": joined}, overwrite=True)
     _write_records(root / link.path, list(joined.model_fields),

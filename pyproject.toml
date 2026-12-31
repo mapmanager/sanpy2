@@ -33,7 +33,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"sanpy2.nicepool" = ["defaults/*.json"]
+"sanpy2.nicepool" = ["defaults/*.json", "presets.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
