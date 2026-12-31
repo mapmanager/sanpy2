@@ -222,7 +222,7 @@ class NativeStore:
             len(sweep_ids), first["electrode_id"] if first else None, run_id, summary,
         )
 
-    def update_metadata(self, metadata: ExperimentalMetadata | None = None, **changes: str | None) -> ExperimentalMetadata:
+    def update_metadata(self, metadata: ExperimentalMetadata | None = None, **changes: str | bool | None) -> ExperimentalMetadata:
         """Validate and persist selected annotations without changing any runs.
 
         Args:
@@ -328,6 +328,19 @@ class NativeStore:
                 root.attrs["run_ids"] = run_ids
                 shutil.rmtree(destination)
                 raise
+
+    def clear_analysis(self) -> None:
+        """Permanently delete every run on disk, including spikes, QC, passive and FI.
+
+        Waveforms, epochs and metadata are unchanged. Runs from an older
+        results version are deleted without being read.
+        """
+        root = self._root("r+")
+        root.attrs["run_ids"] = []
+        _publish_recording(self.path, root)
+        for path in (self.path / "sanpy2" / "analysis" / "runs").iterdir():
+            if path.is_dir():
+                shutil.rmtree(path)
 
     def read_run(self, run_id: str) -> AnalysisRun:
         """Read a published run and validate its metadata, CSV, and row links."""

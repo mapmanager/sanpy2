@@ -26,8 +26,9 @@ class ExperimentalMetadata(Model):
 
     These fields become columns in the collection and every pooled table. The
     NWB loader copies animal_id (from subject_id), species, age, sex, genotype
-    and strain as reported. All other fields start as None and are set by the
-    user. SanPy2 never infers a value from a path or free text.
+    and strain as reported. accept starts as True. All other fields start as
+    None and are set by the user. SanPy2 never infers a value from a path or
+    free text.
 
     IDs are opaque labels. Within a dataset, identify a slice by animal and
     slice, and a cell by animal, slice and cell. Values may repeat across
@@ -50,6 +51,7 @@ class ExperimentalMetadata(Model):
     strain: str | None = field_info("Reported strain.", "Preparation", default=None)
     cell_type: str | None = field_info("Reported cell type.", "Preparation", default=None)
     region: str | None = field_info("Reported anatomical region.", "Preparation", default=None)
+    accept: bool = field_info("User decision to use this recording. SanPy2 analysis ignores it.", "Grouping", default=True)
 
 
 class DandiSource(Model):
@@ -411,7 +413,7 @@ class Recording:
         acquisition = AcquisitionMetadata.model_validate({**self.acquisition.model_dump(), **changes})
         return replace(self, acquisition=acquisition)
 
-    def update_metadata(self, **changes: str | None) -> "Recording":
+    def update_metadata(self, **changes: str | bool | None) -> "Recording":
         """Return a recording with validated annotation edits and the same ID.
 
         Args:

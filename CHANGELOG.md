@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add ExperimentalMetadata.accept, a user decision that starts as True. Add
+  RecordingCollection.clear_metadata and SavedCollection.clear_analysis.
+  Regenerate saved collections for the new column.
+
 - Move species from AcquisitionMetadata to ExperimentalMetadata, adding it to
   the collection table and all pooled tables. Set it with update_metadata.
   Regenerate saved collections and native stores for the new columns.

@@ -14,7 +14,7 @@ from sanpy2.collection import RecordingCollection
 from sanpy2.exporters import dandiset
 from sanpy2.exporters.dandiset import DandisetExportConfig, export_dandiset
 from sanpy2.exporters.nwb import write_nwb
-from sanpy2.recording import Recording, SourceProvenance, Sweep, SweepAcquisition, Trace
+from sanpy2.recording import ExperimentalMetadata, Recording, SourceProvenance, Sweep, SweepAcquisition, Trace
 
 
 @pytest.fixture
@@ -162,3 +162,20 @@ def test_contact_preserves_existing_credit():
     assert person.includeInCitation and person.affiliation == author.affiliation
     with pytest.raises(ValueError, match="Ambiguous"):
         config.model_copy(update={"contributors": (author, author)}).with_contact(author.name, "test@example.org")
+
+
+def test_clear_metadata(catalog, tmp_path, monkeypatch):
+    """Clear loader values and earlier edits in memory without reading the file."""
+    catalog.update_metadata("R000001", treatment="Drug", accept=False)
+    with monkeypatch.context() as patch:
+        patch.setattr(RecordingCollection, "open_groups", lambda *args: pytest.fail("Unexpected file read"))
+        catalog.clear_metadata("R000001")
+        for key in ("R000000", "garbage", "R000002"):
+            with pytest.raises(KeyError):
+                catalog.clear_metadata(key)
+    assert catalog.open(catalog.entries[0]).metadata == ExperimentalMetadata()
+    edited = catalog.update_metadata("R000001", animal_id="001", accept=False)
+    assert edited == ExperimentalMetadata(animal_id="001", accept=False)
+    row, = catalog.save(tmp_path / "native").to_table().rows
+    assert row.animal_id == "001" and row.accept is False
+    assert row.age is row.sex is row.treatment is None

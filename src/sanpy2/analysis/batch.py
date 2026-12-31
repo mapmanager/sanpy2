@@ -127,7 +127,7 @@ class BatchResults:
         """Return all rows, or only a changed item for an incremental GUI update."""
         return PooledTables.from_fragments(self._items.values() if item_id is None else [self._items[item_id]])
 
-    def update_metadata(self, item_id: str, **changes: str | None) -> None:
+    def update_metadata(self, item_id: str, **changes: str | bool | None) -> None:
         """Replace validated annotations for one item in memory."""
         fragment = self._items[item_id]
         metadata = ExperimentalMetadata.model_validate({

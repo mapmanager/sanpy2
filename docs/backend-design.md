@@ -46,8 +46,9 @@ holds session and hardware details that stay with the recording.
 | cell_type, region | Not set | Reported cell type and anatomical region |
 | condition, treatment | Not set | Experimental state, e.g. baseline or vehicle |
 | user_1 to user_3 | Not set | Opaque labels defined by one experiment |
+| accept | Not set, starts as True | User decision to use the recording. Analysis does not check it |
 
-A field missing from the file stays null. ABF supplies none of these fields.
+Other than accept, a field missing from the file stays null. ABF supplies none of these fields.
 SanPy2 never infers labels from paths or free text. Set the remaining fields
 with `update_metadata()`.
 One NWB file can yield several electrode groups with distinct recordings.
@@ -275,6 +276,13 @@ QC, passive and FI outcomes do not affect detection coverage.
 
 ## Collections and batch execution
 
+| | RecordingCollection | SavedCollection |
+| --- | --- | --- |
+| Represents | Original files | A SanPy2 Zarr on disk |
+| Metadata edits | In memory until `save()` | Written immediately |
+| Analysis | None | Read, added and cleared |
+| ID for one recording | item_id, such as R000001 | recording_id |
+
 `RecordingCollection.from_source()` accepts a local folder, a downloaded
 Dandiset (identified by dandiset.yaml), or a versioned DANDI URL with an explicit
 cache directory. `metadata_table()` exposes one row per source asset without
@@ -293,6 +301,9 @@ to the collection. Use recording and run IDs for scientific provenance.
 A RecordingCollection stores only explicit edits by source entry and recording
 group. Use the item ID from get_collection_df(). An edit opens the selected
 entry to validate its group and current metadata. It leaves source files alone.
+`clear_metadata(item_id)` resets every field in memory without opening the entry,
+including values copied by the loader. Clear before setting fields to be sure
+that nothing else remains.
 Subsequent opens, worker processes, native saves and NWB exports apply the
 overrides. The lightweight metadata_table() lists assets before group resolution.
 Existing BatchResults remain snapshots. Save a native collection to retain edits
@@ -401,6 +412,13 @@ SavedCollection.update_metadata updates one authoritative store and replaces
 the cached and persisted summary. A direct NativeStore edit requires an
 explicit refresh. If a summary update is interrupted after a store edit,
 refresh from the recording stores. As elsewhere, use one writer at a time.
+Each edit rewrites the summary and pooled tables, so set metadata before
+`save()` when changing many recordings.
+
+`SavedCollection.clear_analysis(recording_id)` permanently deletes every run of
+one recording. A run stores spikes, QC, passive and FI together, so they are
+cleared together. The pooled tables are removed with the last run. NicePool
+layouts and the original batch report remain.
 
 ## Acquisition clocks and standalone NWB export
 

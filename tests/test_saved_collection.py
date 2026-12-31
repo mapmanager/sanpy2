@@ -11,6 +11,7 @@ import zarr
 
 from sanpy2.analysis.batch import CollectionAnalyzer
 from sanpy2.collection import RecordingCollection, SavedCollection
+from sanpy2.native_analysis.analyzer import analyze
 
 
 def _json(path: Path) -> dict:
@@ -117,3 +118,62 @@ def test_passive_default_filter() -> None:
             layout.observe({"role": role})
         expected = {"role": "seal_test"} if "seal_test" in roles else {}
         assert all(plot["preFilters"] == expected for plot in layout.resolve()["plots"])
+
+
+def test_clear_analysis(tmp_path: Path) -> None:
+    """Delete one recording's results, then the last, and analyze again."""
+    for name in ("a", "b"):
+        writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
+    catalog = RecordingCollection.from_folder(tmp_path)
+    catalog.update_metadata("R000001", animal_id="001", accept=False)
+    root = tmp_path / "batch"
+    list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
+    saved = SavedCollection.open(root)
+    assert saved.get_collection_df().accept.tolist() == [False, True]
+    assert saved.get_pooled_tables().sweeps.accept.tolist() == [False, False, True, True]
+    first, second = (row.recording_id for row in saved.to_table().rows)
+    layout = saved.get_nicepool_layout("sweeps")
+
+    saved.clear_analysis(first)
+    saved = SavedCollection.open(root)
+    row = saved.to_table().rows[0]
+    assert row.run_id is row.spike_count is None and row.detection_coverage == "not_run"
+    assert row.animal_id == "001" and row.accept is False
+    assert saved.store(first).run_ids() == ()
+    assert not any(p.is_dir() for p in (saved.store(first).path / "sanpy2/analysis/runs").iterdir())
+    assert saved.get_pooled_tables().file.item_id.tolist() == ["R000002"]
+    assert len(saved.read_recording(first).sweeps) == 2
+
+    saved.clear_analysis(second)
+    assert saved.get_pooled_tables().file.empty
+    assert not any("pooled" in name for name in _json(root / "sanpy2.json")["tables"])
+    assert not list((root / "sanpy2/pooled").glob("*.csv"))
+
+    before = (root / "sanpy2.json").stat().st_mtime_ns
+    saved.clear_analysis(second)
+    assert (root / "sanpy2.json").stat().st_mtime_ns == before
+    with pytest.raises(KeyError):
+        saved.clear_analysis("unknown")
+
+    run = analyze(saved.read_recording(second))
+    saved.store(second).append_run(run)
+    saved.refresh(selections={second: run.run_id})
+    assert SavedCollection.open(root).get_pooled_tables().file.item_id.tolist() == ["R000002"]
+    assert saved.get_nicepool_layout("sweeps") == layout
+
+
+def test_clear_outdated_analysis(tmp_path: Path) -> None:
+    """Clear a run whose results version can no longer be read."""
+    writeABF1(np.zeros((2, 1600)), str(tmp_path / "a.abf"), 10_000, units="mV")
+    root = tmp_path / "batch"
+    list(CollectionAnalyzer().analyze(RecordingCollection.from_folder(tmp_path), output_dir=root,
+                                      waveform_backend="zarr"))
+    saved = SavedCollection.open(root)
+    row, = saved.to_table().rows
+    store = saved.store(row.recording_id)
+    run = zarr.open_group(store.path / "sanpy2/analysis/runs" / row.run_id, mode="r+")
+    run.attrs["results_schema_version"] = 1
+    with pytest.raises(ValueError, match="Unsupported"):
+        store.read_run(row.run_id)
+    saved.clear_analysis(row.recording_id)
+    assert store.run_ids() == ()

@@ -211,7 +211,7 @@ gate. Do not substitute current software identity for missing history.
 ## Editing annotations
 
 `store.update_metadata(condition="baseline", animal_id="007")` validates
-and saves just the recording annotations. Pass None to clear a value. This
+and saves just the recording annotations. Pass None to clear a text value. This
 does not modify saved analysis runs. Reopen the recording to see the changes
 in an already loaded session. The original locator is retained even when
 the source file moves or disappears.

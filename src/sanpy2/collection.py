@@ -1,4 +1,11 @@
-"""Discover recordings without opening their waveforms until requested."""
+"""Work with a group of recordings, before and after saving.
+
+RecordingCollection lists original files. Metadata edits stay in memory.
+SavedCollection is a SanPy2 Zarr on disk. Edits are written immediately.
+
+Usual order: open the files, set metadata, save(), then analyze the saved copy.
+CollectionAnalyzer can also analyze and save in one step.
+"""
 
 import json
 import logging
@@ -141,7 +148,12 @@ class ColumnVisibility:
 
 @dataclass(frozen=True)
 class RecordingCollection(ColumnVisibility, CollectionLayouts):
-    """Catalog local recording paths and resolve entries relative to the root."""
+    """List original files and hold metadata edits in memory until save().
+
+    Each file is read again whenever it is needed and is never changed. Set
+    metadata with update_metadata, because an edited Recording is a separate
+    copy. Holds no analysis.
+    """
 
     root: Path
     entries: tuple[Path, ...]
@@ -152,7 +164,7 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     _manifest: dict[PurePosixPath, ManifestAsset] = field(default_factory=dict, repr=False, compare=False)
     _visibility: dict[str, bool] = field(default_factory=dict, init=False, compare=False)
     _layouts: dict[str, Layout] = field(default_factory=dict, init=False, compare=False, repr=False)
-    _overrides: dict[tuple[Path, int], dict[str, str | None]] = field(
+    _overrides: dict[tuple[Path, int], dict[str, str | bool | None]] = field(
         default_factory=dict, init=False, compare=False, repr=False)
     _selection_keys: dict[str, Path] = field(init=False, repr=False, compare=False)
 
@@ -187,7 +199,10 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
             yield from self.open_groups(entry)
 
     def metadata_table(self) -> CollectionTable:
-        """List source assets without opening files or downloading waveforms."""
+        """List source assets without opening files or downloading waveforms.
+
+        Metadata columns show defaults, not edits. Use to_table() for real values.
+        """
         identifier, version = self.dandiset_metadata or (None, None)
         return CollectionTable(tuple(
             RecordingRow(
@@ -244,8 +259,8 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
         """Resolve a catalog key and load the groups available for selection."""
         return self.open_groups(self._selection_keys[selection_key])
 
-    def update_metadata(self, item_id: str, **changes: str | None) -> ExperimentalMetadata:
-        """Annotate one recording before analysis without changing the source file.
+    def update_metadata(self, item_id: str, **changes: str | bool | None) -> ExperimentalMetadata:
+        """Set metadata in memory. save() writes it. The source file never changes.
 
         Args:
             item_id: Collection key from get_collection_df(), including any group suffix.
@@ -259,21 +274,38 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
             KeyError: The recording or group does not exist.
             ValueError: An annotation is invalid.
         """
-        number, _, suffix = item_id.removeprefix("R").partition("G")
-        try:
-            index = int(number) - 1
-            group = int(suffix or "1") - 1
-            if index < 0 or group < 0 or item_key(index, group) != item_id:
-                raise KeyError(item_id)
-            entry = self.entries[index]
-        except (IndexError, ValueError):
-            raise KeyError(item_id) from None
+        entry, group = self._locate(item_id)
         groups = self.open_groups(entry)
         if group >= len(groups):
             raise KeyError(item_id)
         metadata = groups[group].update_metadata(**changes).metadata
         self._overrides.setdefault((entry, group), {}).update(changes)
         return metadata
+
+    def clear_metadata(self, item_id: str) -> None:
+        """Reset all metadata in memory to defaults without opening the file.
+
+        This includes values the loader copies from the source file.
+
+        Args:
+            item_id: Collection key from get_collection_df(), including any group suffix.
+
+        Raises:
+            KeyError: The key does not name a file in this collection.
+        """
+        self._overrides[self._locate(item_id)] = ExperimentalMetadata().model_dump()
+
+    def _locate(self, item_id: str) -> tuple[Path, int]:
+        """Return the file and group index named by a collection key."""
+        number, _, suffix = item_id.removeprefix("R").partition("G")
+        try:
+            index = int(number) - 1
+            group = int(suffix or "1") - 1
+            if index < 0 or group < 0 or item_key(index, group) != item_id:
+                raise KeyError(item_id)
+            return self.entries[index], group
+        except (IndexError, ValueError):
+            raise KeyError(item_id) from None
 
     def _annotate(self, entry: Path, group: int, recording: Recording) -> Recording:
         changes = self._overrides.get((entry, group))
@@ -378,7 +410,11 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
 
 
 class SavedCollection(ColumnVisibility, CollectionLayouts):
-    """Browse recordings with or without a selected run. Open stores only on demand."""
+    """Open a saved SanPy2 Zarr with its metadata and any analysis.
+
+    Metadata and analysis edits are written to disk immediately. Only the
+    summary table is held in memory. Waveforms are read on demand.
+    """
 
     def __init__(self, root: Path, table_path: Path, rows: tuple[SavedRecordingRow, ...]) -> None:
         self._root = root
@@ -457,8 +493,8 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         return model_frame(BatchReportRow, rows)
 
     def update_metadata(self, recording_id: str, metadata: ExperimentalMetadata | None = None,
-                        **changes: str | None) -> ExperimentalMetadata:
-        """Edit a stored recording and refresh its cached and on-disk summary.
+                        **changes: str | bool | None) -> ExperimentalMetadata:
+        """Set metadata on disk now, then rewrite the summary and pooled tables.
 
         Args:
             recording_id: ID of a saved recording.
@@ -470,10 +506,33 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         """
         store = self.store(recording_id)
         edited = store.update_metadata(metadata, **changes)
-        row = self._rows[recording_id]
-        current = store.read_metadata(run_id=row.run_id)
-        self._publish({**self._rows, recording_id: SavedRecordingRow.from_row(current, row.discovery_path).model_copy(update={"item_id": row.item_id})})
+        self._publish({**self._rows, recording_id: self._read_row(recording_id, self._rows[recording_id].run_id)})
         return edited
+
+    def clear_analysis(self, recording_id: str) -> None:
+        """Permanently delete all analysis of one recording on disk now.
+
+        This removes every run, including spikes, QC, passive and FI, and its
+        rows in the summary and pooled tables. Waveforms and metadata are
+        unchanged. The batch report still describes the original batch.
+
+        Args:
+            recording_id: ID of a saved recording. Does nothing if it has no analysis.
+
+        Raises:
+            KeyError: Unknown recording ID.
+        """
+        store = self.store(recording_id)
+        if self._rows[recording_id].run_id is not None:
+            self._publish({**self._rows, recording_id: self._read_row(recording_id, None)})
+        if store.run_ids():
+            store.clear_analysis()
+
+    def _read_row(self, recording_id: str, run_id: str | None) -> SavedRecordingRow:
+        """Read the current summary of one recording from its store."""
+        row = self._rows[recording_id]
+        current = self.store(recording_id).read_metadata(run_id=run_id)
+        return SavedRecordingRow.from_row(current, row.discovery_path).model_copy(update={"item_id": row.item_id})
 
     def store(self, recording_id: str) -> NativeStore:
         """Resolve a selected row to its independent store, including for edits.
@@ -543,12 +602,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         unknown = selections.keys() - self._rows.keys()
         if unknown:
             raise KeyError(f"Unknown recording IDs: {sorted(unknown)}")
-        updated = {}
-        for key, row in self._rows.items():
-            run_id = selections.get(key, row.run_id)
-            current = self.store(key).read_metadata(run_id=run_id)
-            updated[key] = SavedRecordingRow.from_row(current, row.discovery_path).model_copy(update={"item_id": row.item_id})
-        self._publish(updated)
+        self._publish({key: self._read_row(key, selections.get(key, row.run_id)) for key, row in self._rows.items()})
 
     def _publish(self, updated: dict[str, SavedRecordingRow]) -> None:
         with TemporaryDirectory(dir=self._root) as tmp:
