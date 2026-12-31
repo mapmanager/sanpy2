@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from sanpy2.analysis.pooling import item_key
+from sanpy2.analysis.pooling import POOL_MODELS, Fragment, PooledTable, item_key
+from sanpy2.epochs import EpochTable
 from sanpy2.collection import CollectionTable, RecordingCollection
 from sanpy2.native_analysis.analyzer import AnalysisSession
 from sanpy2.native_analysis.run import AnalysisRun
@@ -34,10 +35,11 @@ def _signature(recording: Recording) -> bytes:
 
 @dataclass
 class _Item:
-    """Retain only scalar catalog data and the last evicted snapshot."""
+    """Keep epoch annotations and analysis summaries independent of waveforms."""
 
     row: RecordingRow
     signature: bytes
+    epochs: dict[int, EpochTable]
     run: AnalysisRun | None = None
 
 
@@ -96,6 +98,34 @@ class CollectionSession:
                 rows.append(row.model_copy(update={"item_id": key}))
         return CollectionTable(tuple(rows), visibility=table.visibility)
 
+    @property
+    def pooled_table_names(self) -> tuple[str, ...]:
+        """List all native pools, including those with no measurements yet."""
+        return tuple(POOL_MODELS)
+
+    def get_pooled_table(self, name: str) -> PooledTable:
+        """Build one table from opened groups without loading or touching the LRU.
+
+        Args:
+            name: Table key from pooled_table_names.
+
+        Returns:
+            A detached snapshot in catalog order, including evicted groups.
+
+        Raises:
+            KeyError: Unknown table name.
+        """
+        model = POOL_MODELS[name]
+        data = []
+        for row in self.catalog().rows:
+            run = self.get_run(row.item_id)
+            if run is None:
+                continue
+            fragment = Fragment(row, run, self._items[row.item_id].epochs)
+            data.extend(result.model_dump(mode="json") for result in fragment.rows(name))
+        layout = self.collection.get_nicepool_layout(name, rows=data)
+        return PooledTable(data, model.model_json_schema(), layout)
+
     def required_entry(self, item_id: str) -> Path | None:
         """Return the entry to stage relative to the collection root, or None on cache hit.
 
@@ -150,7 +180,10 @@ class CollectionSession:
             # The loader already materialized sibling groups. Reuse them up to
             # the cache limit, keeping the selected group most recent.
             sessions = [AnalysisSession(recording) for recording in groups]
-            items = [_Item(r.to_row(), _signature(r)) for r in groups]
+            items = [
+                _Item(r.to_row(), _signature(r), {s.sweep_id: s.epochs for s in r.sweeps})
+                for r in groups
+            ]
             for i, key in enumerate(keys):
                 self._locations[key] = (index, i)
                 self._items[key] = items[i]

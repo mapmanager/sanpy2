@@ -1,6 +1,7 @@
 """Keep NicePool's versioned JSON independent of the scientific models."""
 
 import json
+from collections.abc import Iterable
 from copy import deepcopy
 from importlib.resources import files
 from itertools import cycle
@@ -81,8 +82,17 @@ class CollectionLayouts:
     _layouts: dict[str, Layout]
     _root: Path | None = None
 
-    def get_nicepool_layout(self, name: str) -> Layout:
-        """Return a detached copy. Call update_nicepool_layout to apply edits."""
+    def get_nicepool_layout(self, name: str, *, rows: Iterable[dict[str, Any]] | None = None) -> Layout:
+        """Return a detached layout, preserving explicit overrides.
+
+        Args:
+            name: Pooled table name.
+            rows: Optional measurements for the same default axis and filter
+                choices used during native export.
+
+        Returns:
+            Saved, customized or default workspace state.
+        """
         relative = layout_path(name)
         if self._root is not None:
             path = self._root / relative
@@ -90,6 +100,11 @@ class CollectionLayouts:
                 return json.loads(path.read_bytes())
         elif name in self._layouts:
             return deepcopy(self._layouts[name])
+        if rows is not None:
+            default = DefaultLayout(name)
+            for row in rows:
+                default.observe(row)
+            return default.resolve()
         return get_default_layout(name)
 
     def update_nicepool_layout(self, name: str, layout: Layout) -> None:

@@ -104,3 +104,47 @@ def test_group_identity_and_lru(tmp_path: Path) -> None:
     assert loader.calls == 1
     assert session.open_recording("R000001").run is run
     assert loader.calls == 2
+
+
+def test_lazy_pools_across_eviction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the requested pool should read rows, including from evicted snapshots."""
+    from sanpy2.analysis import pooling
+
+    abf = Path(__file__).parent / "data/abf/2021_07_20_0010.abf"
+    other = tmp_path / "second.abf"
+    writeABF1(np.zeros((2, 1600)), str(other), 10_000, units="mV")
+    collection = RecordingCollection.from_paths([abf, other, tmp_path / "absent.nwb"])
+    session = CollectionSession(collection, cache_limit=1)
+    assert session.pooled_table_names == tuple(pooling.POOL_MODELS)
+    assert not session.get_pooled_table("file").data
+    with pytest.raises(KeyError):
+        session.get_pooled_table("unknown")
+    session.open_recording("R000001").analyze_spikes()
+    epochs = session.get_pooled_table("epochs")
+    spikes = session.get_pooled_table("spikes")
+    assert epochs.data and spikes.data
+    session.open_recording("R000002")
+    assert session.get_pooled_table("spikes") == spikes
+    assert session.get_pooled_table("epochs").data[:len(epochs.data)] == epochs.data
+    for name, model in pooling.POOL_MODELS.items():
+        table = session.get_pooled_table(name)
+        assert table.schema == model.model_json_schema()
+        assert len({r["row_id"] for r in table.data}) == len(table.data)
+    assert session.required_entry("R000001") is not None
+    assert session.required_entry("R000002") is None
+    assert session.get_run("R000003") is None
+    calls = []
+    original = pooling.iter_rows
+
+    def track(run, name):
+        calls.append(name)
+        return original(run, name)
+
+    monkeypatch.setattr(pooling, "iter_rows", track)
+    layout = collection.get_nicepool_layout("file")
+    layout["plots"][0]["showHover"] = True
+    collection.update_nicepool_layout("file", layout)
+    table = session.get_pooled_table("file")
+    assert table.layout == layout
+    assert [r["item_id"] for r in table.data] == ["R000001", "R000002"]
+    assert calls == ["file", "file"]

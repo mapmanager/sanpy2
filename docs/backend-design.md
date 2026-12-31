@@ -585,3 +585,13 @@ ingestion time), sweep identities, epochs, NWB references and sample buffers
 against an in-memory digest before restoring the original identity and run.
 This avoids a second file read. Snapshots persist only for the session lifetime.
 See `scripts/inspect_collection_session.py` for a two-source eviction exercise.
+
+### Live pooled tables
+
+`CollectionSession.pooled_table_names` uses the native export registry.
+`get_pooled_table(name)` returns one JSON-ready snapshot with data, schema
+and layout. Unopened sources contribute no rows. Each opened group retains
+its epoch annotations alongside its run, so pooling never opens a file or
+changes waveform cache order. Native export and live sessions share
+`Fragment.rows()`, per-table iteration and data-dependent layout defaults.
+Request a fresh snapshot after opening additional recordings or rerunning analysis.
