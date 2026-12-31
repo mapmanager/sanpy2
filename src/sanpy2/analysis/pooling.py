@@ -1,14 +1,13 @@
 """Project recording-local results into flat, independently plottable collection tables."""
 
 from dataclasses import dataclass
-from functools import cached_property
 from typing import Any, Iterable, Iterator
 
 import pandas as pd
 from pydantic import ConfigDict, create_model
 
 from sanpy2.native_analysis.run import AnalysisRun, SweepResult
-from sanpy2.native_analysis.tables import ROW_MODELS, analysis_rows
+from sanpy2.native_analysis.tables import ROW_MODELS, iter_rows
 from sanpy2.epochs import Epoch, EpochTable
 from sanpy2.recording import ExperimentalMetadata, RecordingRow, SavedRecordingRow
 from sanpy2.schema import Model, field_info
@@ -65,11 +64,6 @@ class Fragment:
     run: AnalysisRun
     epochs: dict[int, EpochTable]
 
-    @cached_property
-    def _native_rows(self) -> dict[str, list[Model]]:
-        """Flatten a native run once across all requested tables."""
-        return analysis_rows(self.run)
-
     def rows(self, name: str) -> Iterator[Model]:
         """Join current annotations only when exporting or displaying this recording."""
         common = self.row.model_dump(include=set(PoolIdentity.model_fields) | _SUMMARY_FIELDS)
@@ -77,7 +71,7 @@ class Fragment:
             values = (dict(epoch.model_dump(), sweep_id=i)
                       for i, table in self.epochs.items() for epoch in table.epochs)
         else:
-            values = (result.model_dump() for result in self._native_rows[name])
+            values = (result.model_dump() for result in iter_rows(self.run, name))
         for value in values:
             key = self.row.item_id
             if value.get("sweep_id") is not None:
@@ -89,6 +83,15 @@ class Fragment:
             elif name in ("passive", "epochs"):
                 key += f":E{value['epoch_id']}"
             yield POOL_MODELS[name].model_validate({**common, **value, "row_id": key})
+
+
+@dataclass(frozen=True)
+class PooledTable:
+    """One JSON-ready snapshot of pooled rows, their schema and NicePool layout."""
+
+    data: list[dict[str, Any]]
+    schema: dict[str, Any]
+    layout: dict[str, Any]
 
 
 @dataclass(frozen=True)

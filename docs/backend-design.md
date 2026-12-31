@@ -606,7 +606,9 @@ The installed Pydantic models define runtime behavior. Optional descriptive
 additions such as `user_1` may use a meaningful default such as None when
 absent. These additions alone do not change the analysis results version.
 Runtime edits and loads reject unknown keys. A missing required value is
-an error. CSV readers require the declared headers in order.
+an error. CSV writers emit columns in model field order. Readers match by
+name and require every declared column exactly once, in any order, with no
+extra columns.
 
 ### Independent spike comparison
 
@@ -640,3 +642,77 @@ and inspectors. Set an explicit title on the field when the generated wording
 is ambiguous. Spike overlays retain short `gui_axis_label` names. Pooled
 schemas provide standalone `gui_axis_label` strings including applicable units.
 Both the runtime API and native export use the model schemas.
+
+### Interactive local collections
+
+Use `LoaderRegistry().extensions` for file selection. Pass ordered local paths
+to `RecordingCollection.from_paths()` or discover a folder with `from_folder()`.
+A `sanpy2.collection_session.CollectionSession` starts with a source-only
+`catalog()`. On first open it expands a multi-group source in place. Existing
+item keys remain stable across sorting, expansion and cache eviction.
+
+```python
+from sanpy2.collection import RecordingCollection
+from sanpy2.collection_session import CollectionSession
+
+session = CollectionSession(RecordingCollection.from_paths(paths), cache_limit=2)
+item = session.catalog().rows[0].item_id
+run = session.open_recording(item).analyze_spikes()
+```
+
+For on-demand staging, `required_entry(item)` returns the relative source
+path on a miss and None on a hit. Stage at the same location on each miss.
+The loader reads all groups of the selected file. The cache limit counts
+resident recordings after each open, not transient loader memory. Borrow
+the returned AnalysisSession per operation. External references can pin
+waveforms beyond eviction and detached sessions no longer update the catalog.
+
+Eviction keeps the row and immutable AnalysisRun. Use `get_run(item)` to
+inspect it without reading waveforms. Reopening checks provenance (excluding
+ingestion time), sweep identities, epochs, NWB references and sample buffers
+against an in-memory digest before restoring the original identity and run.
+This avoids a second file read. Snapshots persist only for the session lifetime.
+See `scripts/inspect_collection_session.py` for a two-source eviction exercise.
+
+### Live pooled tables
+
+`CollectionSession.pooled_table_names` uses the native export registry.
+`get_pooled_table(name)` returns one JSON-ready snapshot with data, schema
+and layout. Unopened sources contribute no rows. Each opened group retains
+its epoch annotations alongside its run, so pooling never opens a file or
+changes waveform cache order. Native export and live sessions share
+`Fragment.rows()`, per-table iteration and data-dependent layout defaults.
+Request a fresh snapshot after opening additional recordings or rerunning analysis.
+
+### Interactive annotations and firing analysis
+
+Use `AnalysisSession.update_metadata` on a resident recording. The collection
+retains validated annotations with the analysis snapshot across eviction.
+Changes are session-local. Request fresh catalog and pooled snapshots after edits.
+
+`AnalysisSession.analyze_firing` applies QC, detection, stimulus passive
+measurements and FI through the same ordered steps as batch analysis. The new
+snapshot replaces the previous one only after all steps return. Seal tests
+remain independent. Stimulus eligibility uses the selected epoch's spike IDs
+and requires successful detection. Ambiguous pulses retain the existing issue.
+
+### Independent seal-test controls
+
+Use `session.analyze_passive(SealTestSettings())` before or after firing analysis.
+The specialized input inherits passive filter and fit validation. Its fixed role
+keeps a parameter editor from redirecting this action to stimulus epochs.
+The session retains the same passive result format and independent provenance.
+
+### Collection column presentation
+
+Edit `_COLLECTION_COLUMNS` in `src/sanpy2/recording.py` to set the default
+visible keys, titles and order. Only the collection schema receives these
+hints. CSV fields retain model order. Use `set_column_visibility` for local
+overrides. To reset an existing export to package defaults without reading
+waveforms or rewriting measurements, run from the repository root:
+
+```bash
+uv run python -c 'import sys; from sanpy2.collection import SavedCollection; SavedCollection.open(sys.argv[1]).reset_column_defaults()' /path/to/sanpy2.json
+```
+
+This replaces the collection schema and discards saved visibility overrides.

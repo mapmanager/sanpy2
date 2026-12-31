@@ -113,3 +113,31 @@ def test_variable_amplitude_cannot_be_assigned_as_seal_test(pulse_recording) -> 
     recording = infer_epoch_roles(pulse_recording([(200, 400, -20)], [(200, 400, -25)]))
     with pytest.raises(ValueError, match="fixed across sweeps"):
         assign_epoch_role(recording, EpochRole.SEAL_TEST, start_s=.02, stop_s=.04)
+
+
+def test_independent_seal_test(pulse_recording) -> None:
+    """Seal-only requests fix the role and preserve unrelated analysis on rerun."""
+    from sanpy2.native_analysis.analyzer import AnalysisSession
+    from sanpy2.native_analysis.settings import SealTestSettings
+
+    schema = SealTestSettings.model_json_schema()["properties"]
+    assert schema["role"]["const"] == "seal_test"
+    assert not schema["role"]["gui_visible_by_default"]
+    with pytest.raises(ValueError):
+        SealTestSettings.model_validate_json('{"role":"stim"}')
+    with pytest.raises(ValueError):
+        SealTestSettings(tau_start_ms=3, tau_stop_ms=2)
+    pulses = [(200, 400, -20)]
+    session = AnalysisSession(infer_epoch_roles(pulse_recording(pulses, pulses)))
+    first = session.analyze_passive(SealTestSettings())
+    assert all(s.seal_test is not None for s in first.sweeps)
+    assert first.settings.detection is None and first.settings.stim_passive is None
+    firing = session.analyze_firing()
+    assert firing.provenance.seal_test == first.provenance.seal_test
+    updated = session.analyze_passive(SealTestSettings(baseline_window_ms=10))
+    assert updated.settings.seal_test.baseline_window_ms == 10
+    assert updated.fi == firing.fi
+    for before, after in zip(firing.sweeps, updated.sweeps, strict=True):
+        assert before.spikes == after.spikes
+        assert before.qc == after.qc
+        assert before.stim_passive == after.stim_passive

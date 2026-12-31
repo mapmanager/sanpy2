@@ -285,6 +285,18 @@ def detection_coverage(successful: int | None, failed: int | None) -> DetectionC
     return "partial" if failed else "complete"
 
 
+# Collection-only defaults in display order. Other columns remain selectable.
+_COLLECTION_COLUMNS = {
+    "filename": "Filename",
+    "sweep_count": "Sweeps",
+    "spike_count": "Spikes",
+    "animal_id": "Animal ID",
+    "age": "Age",
+    "sex": "Sex",
+    "cell_type": "Cell type",
+}
+
+
 class _RecordingSummary(ExperimentalMetadata):
     """Describe a catalog asset or a resolved recording in a collection table."""
 
@@ -301,6 +313,25 @@ class _RecordingSummary(ExperimentalMetadata):
     detection_success_count: int | None = field_info("Sweeps with successful spike detection, including zero spikes.", "Analysis", default=None, ge=0)
     detection_failure_count: int | None = field_info("Sweeps where spike detection failed.", "Analysis", default=None, ge=0)
     detection_excluded_count: int | None = field_info("Sweeps excluded by the loader.", "Analysis", default=None, ge=0)
+
+    @classmethod
+    def collection_schema(cls, visibility: dict[str, bool]) -> dict:
+        """Apply catalog presentation to a fresh schema in CSV field order.
+
+        Args:
+            visibility: Per-collection overrides keyed by field name.
+
+        Returns:
+            JSON schema with display titles, order and default visibility.
+        """
+        schema = cls.model_json_schema()
+        columns = schema["properties"]
+        for key, field in columns.items():
+            field["gui_visible_by_default"] = visibility.get(key, key in _COLLECTION_COLUMNS)
+        for order, (key, title) in enumerate(_COLLECTION_COLUMNS.items()):
+            columns[key].update(title=title, gui_order=order)
+        return schema
+
 
 
 class SavedRecordingRow(_RecordingSummary):

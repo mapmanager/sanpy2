@@ -20,8 +20,10 @@ def _csv_write(path: Path, model, rows) -> None:
 def _csv_read(path: Path, model) -> tuple:
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
-        fields = list(model.model_fields)
-        if reader.fieldnames != fields:
+        headers = reader.fieldnames
+        fields = model.model_fields
+        # Check length too, since a set alone would hide duplicate headers.
+        if headers is None or len(headers) != len(fields) or set(headers) != fields.keys():
             raise ValueError(f"Invalid result columns in {path.name}")
         rows = []
         for row in reader:

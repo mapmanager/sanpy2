@@ -113,9 +113,7 @@ def write_pools(root: Path, rows: list[SavedRecordingRow], tables: dict[str, Tab
 
 def write_visibility(root: Path, visibility: dict[str, bool]) -> None:
     """Publish presentation preferences without modifying the shared model."""
-    schema = SavedRecordingRow.model_json_schema()
-    for key, visible in visibility.items():
-        schema["properties"][key]["gui_visible_by_default"] = visible
+    schema = SavedRecordingRow.collection_schema(visibility)
     with TemporaryDirectory(dir=root) as tmp:
         path = Path(tmp) / "collection.json"
         path.write_text(json.dumps(schema, indent=2), encoding="utf-8")

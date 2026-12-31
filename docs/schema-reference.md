@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2026-12-31 19:57:16 UTC.
+Generated from the Pydantic models on 2026-12-31 20:20:12 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `2b3bcba209218738cf7cec7365b557192f257934` (working tree has changes).
+Git source `e8474af971c33a0b3f719d96685227fee82bfffc` (working tree has changes).
 
 ## Field metadata
 
@@ -361,6 +361,22 @@ and no spike thresholds inside the selected epoch.
 | median_filter_points | 3 | samples | — | Filter | True | Odd median window length. | `int` |
 | lowpass_hz | 3000 | Hz | — | Filter | True | Second-order Butterworth cutoff before forward-backward filtering. | `float` |
 | role | Required | — | — | Passive | True | Pulse role resolved on each sweep. | `Literal['seal_test', 'stim']` |
+| pulse_start_s | null | s | — | Passive | True | Optional pulse onset to disambiguate repeated roles. | `float \| None` |
+| baseline_window_ms | 20 | ms | — | Passive | True | Final part of the preceding baseline. | `float` |
+| steady_fraction | 0.2 | — | — | Passive | True | Final fraction of the pulse for the steady mean. | `float` |
+| tau_start_ms | 1 | ms | — | Tau | True | Start of the fit after pulse onset. | `float` |
+| tau_stop_ms | 80 | ms | — | Tau | True | Exclusive fit limit after onset, bounded by pulse end. | `float` |
+
+## SealTestSettings
+
+Constrain the shared passive controls to independent seal-test pulses.
+
+| Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| filter_method | "none" | — | — | Filter | True | Voltage preprocessing for both detection and measurement. | `Literal['none', 'median', 'butterworth']` |
+| median_filter_points | 3 | samples | — | Filter | True | Odd median window length. | `int` |
+| lowpass_hz | 3000 | Hz | — | Filter | True | Second-order Butterworth cutoff before forward-backward filtering. | `float` |
+| role | "seal_test" | — | — | Passive | False | Only seal-test epochs are eligible. | `Literal['seal_test']` |
 | pulse_start_s | null | s | — | Passive | True | Optional pulse onset to disambiguate repeated roles. | `float \| None` |
 | baseline_window_ms | 20 | ms | — | Passive | True | Final part of the preceding baseline. | `float` |
 | steady_fraction | 0.2 | — | — | Passive | True | Final fraction of the pulse for the steady mean. | `float` |
