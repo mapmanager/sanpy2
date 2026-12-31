@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Iterable, Iterator
+from typing import Any, Iterable, Iterator
 
 import pandas as pd
-from pydantic import create_model
+from pydantic import ConfigDict, create_model
 
 from sanpy2.native_analysis.run import AnalysisRun, SweepResult
 from sanpy2.native_analysis.tables import ROW_MODELS, analysis_rows
@@ -20,11 +20,23 @@ def item_key(index: int, group: int = 0) -> str:
     return f"R{index + 1:06d}" + (f"G{group + 1}" if group else "")
 
 
+def _pool_axes(schema: dict[str, Any]) -> None:
+    """Give each pooled column a standalone axis, keeping trace overlays unchanged."""
+    for field in schema["properties"].values():
+        units = field.get("units")
+        if units and units != "ratio":
+            field["gui_axis_label"] = f"{field['title']} ({units})"
+        elif not field.get("gui_axis_label"):
+            field["gui_axis_label"] = field["title"]
+
+
 class PoolIdentity(ExperimentalMetadata):
     """Shared plotting and selection columns for every pooled row."""
 
+    model_config = ConfigDict(json_schema_extra=_pool_axes)
+
     row_id: str = field_info("Unique row within this pool.", "Identity", gui_visible_by_default=False)
-    item_id: str = field_info("Recording key in this collection.", "Identity")
+    item_id: str = field_info("Recording key in this collection.", "Identity", gui_axis_label="Recording")
     recording_id: str = field_info("Original recording ID.", "Identity", gui_visible_by_default=False)
     run_id: str = field_info("Selected analysis run.", "Identity", gui_visible_by_default=False)
 

@@ -67,3 +67,18 @@ def test_native_schema_descriptions() -> None:
             assert schema.get("description"), schema["title"]
     for model in ROW_MODELS.values():
         assert model.model_json_schema().get("description"), model.__name__
+
+
+def test_scientific_titles_and_axis_units() -> None:
+    """Keep form titles, overlay names and standalone pooled axes distinct."""
+    from sanpy2.analysis.pooling import POOL_MODELS
+
+    settings = DetectionParameters.model_json_schema()["properties"]
+    assert settings["dvdt_threshold"]["title"] == "dV/dt threshold"
+    assert settings["dvdt_threshold"]["units"] == "mV/ms"
+    assert settings["fast_ahp_window_ms"]["title"] == "Fast AHP window"
+    peak = SpikeResult.model_json_schema()["properties"]["peak_mv"]
+    assert (peak["title"], peak["gui_axis_label"]) == ("Peak voltage", "Peak")
+    fi = POOL_MODELS["fi"].model_json_schema()["properties"]
+    assert fi["fi_r_squared"]["gui_axis_label"] == "FI R²"
+    assert fi["fi_slope_hz_per_pa"]["gui_axis_label"] == "FI slope (Hz/pA)"

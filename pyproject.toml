@@ -9,7 +9,7 @@ dependencies = [
     "pandas>=3",
     "platformdirs>=4",
 
-    "pydantic>=2",
+    "pydantic>=2.8",
     "pyabf>=2.3.8",
     "pynwb>=4.3.0,<5",
     "pyyaml>=6",

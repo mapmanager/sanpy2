@@ -546,3 +546,11 @@ The exporter returns the names and lengths of the series it actually writes.
 NativeStore saves these as sweep-level `nwb_waveforms` references. Original
 `nwb_source` provenance may describe a longer trace or a slice of a shared
 series and must never be used to locate the exported samples.
+
+### Scientific labels
+
+Pydantic supplies a human-readable field `title` with `units` separate for forms
+and inspectors. Set an explicit title on the field when the generated wording
+is ambiguous. Spike overlays retain short `gui_axis_label` names. Pooled
+schemas provide standalone `gui_axis_label` strings including applicable units.
+Both the runtime API and native export use the model schemas.

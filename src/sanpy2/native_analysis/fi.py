@@ -28,7 +28,7 @@ class FiStepResult(Model):
     stop_s: float = info("Exclusive stimulus end.", "FI", "s")
     duration_s: float = info("Stimulus length.", "FI", "s", gt=0)
     holding_current_pa: float | None = info("Adjacent baseline current.", "FI", "pA")
-    delta_current_pa: float | None = info("Stimulus minus holding current.", "FI", "pA")
+    delta_current_pa: float | None = info("Stimulus minus holding current.", "FI", "pA", title="Current step")
     spike_count: int = info("Thresholds in this stimulus.", "FI", ge=0)
     frequency_hz: float = info("Spike count divided by stimulus duration.", "FI", "Hz")
     first_spike_latency_s: float | None = info("First threshold minus stimulus onset.", "FI", "s", default=None)
@@ -41,8 +41,8 @@ class FiStepResult(Model):
     last_frequency_hz: float | None = info("Reciprocal of last ISI.", "FI", "Hz", default=None)
     mean_instantaneous_frequency_hz: float | None = info("Mean of reciprocal ISIs.", "FI", "Hz", default=None)
     max_instantaneous_frequency_hz: float | None = info("Largest reciprocal ISI.", "FI", "Hz", default=None)
-    first_second_frequency_ratio: float | None = info("First divided by second frequency.", "FI", "ratio", default=None)
-    first_last_frequency_ratio: float | None = info("First divided by last frequency.", "FI", "ratio", default=None)
+    first_second_frequency_ratio: float | None = info("First divided by second frequency.", "FI", "ratio", default=None, title="First / second frequency")
+    first_last_frequency_ratio: float | None = info("First divided by last frequency.", "FI", "ratio", default=None, title="First / last frequency")
     included_in_fi_fit: bool = info("Contributed to a fitted current-level mean.", "FI", default=False)
     issues: tuple[AnalysisIssue, ...] = ()
 
@@ -56,9 +56,9 @@ class FiResult(Model):
     prevent fitting. If the fit fails, independent summaries remain available.
     """
 
-    observed_rheobase_pa: float | None = info("Lowest positive increment with spikes.", "FI", "pA", default=None)
+    observed_rheobase_pa: float | None = info("Lowest positive increment with spikes.", "FI", "pA", default=None, title="Rheobase")
     rheobase_sweep_id: int | None = info("First firing sweep at observed rheobase.", "FI", default=None)
-    max_frequency_hz: float | None = info("Maximum individual step rate.", "FI", "Hz", default=None)
+    max_frequency_hz: float | None = info("Maximum individual step rate.", "FI", "Hz", default=None, title="Maximum frequency")
     fi_monotonic: bool | None = info("Nondecreasing mean rates across all tested levels.", "FI", default=None)
     fi_decrease_count: int | None = info("Adjacent current levels with decreasing rate.", "FI", default=None)
     fi_max_decrease_hz: float | None = info("Largest adjacent decrease magnitude.", "FI", "Hz", default=None)
@@ -67,7 +67,7 @@ class FiResult(Model):
     fi_fit_current_max_pa: float | None = info("Highest selected level.", "FI", "pA", default=None)
     fi_slope_hz_per_pa: float | None = info("OLS slope of current-level mean rates.", "FI", "Hz/pA", default=None)
     fi_intercept_hz: float | None = info("Fitted rate at zero current increment.", "FI", "Hz", default=None)
-    fi_r_squared: float | None = info("Fraction of variance explained, null for constant rates.", "FI", default=None)
+    fi_r_squared: float | None = info("Fraction of variance explained, null for constant rates.", "FI", default=None, title="FI R²")
     fi_x_intercept_pa: float | None = info("Extrapolated current at zero fitted rate.", "FI", "pA", default=None)
     issues: tuple[AnalysisIssue, ...] = ()
 
