@@ -46,7 +46,10 @@ holds session and hardware details that stay with the recording.
 | cell_type, region | Not set | Reported cell type and anatomical region |
 | condition, treatment | Not set | Experimental state, e.g. baseline or vehicle |
 | user_1 to user_3 | Not set | Opaque labels defined by one experiment |
-| accept | Not set, starts as True | User decision to use the recording. Analysis does not check it |
+| accept | Not set, starts as True | User decision to use the recording. SanPy2 never filters on it |
+
+SanPy2 loads, analyzes, saves and pools a recording the same way whether accept
+is True or False. A script that should skip a recording must select on it.
 
 Other than accept, a field missing from the file stays null. ABF supplies none of these fields.
 SanPy2 never infers labels from paths or free text. Set the remaining fields
@@ -306,7 +309,10 @@ the loader. accept returns to True and the others to null. It opens the entry
 only to check a key with a group suffix. Clear before setting fields to be sure
 that nothing else remains.
 Subsequent opens, worker processes, native saves and NWB exports apply the
-overrides. The lightweight metadata_table() lists assets before group resolution.
+overrides. The lightweight metadata_table() lists assets before group resolution. It shows
+edits to the first group, but not values that only the file contains.
+A CollectionSession takes the edits present when it first opens a recording.
+Edit through the session after that.
 Existing BatchResults remain snapshots. Save a native collection to retain edits
 across sessions. Recreating the catalog from source starts a new session.
 
@@ -456,8 +462,9 @@ Design decisions:
   table is removed with its last row. Save the table after the final refresh.
 - Built-in table names and shared column names are reserved. Invalid input
   raises an error before anything is written.
-- Saving again replaces the rows and columns but keeps the NicePool layout.
-  Update the layout when a plotted column is removed.
+- Saving again replaces the rows and columns but keeps the NicePool layout. A
+  layout that uses a removed column cannot be shown, so it is replaced by the
+  default one with a warning in the log.
 - `PooledTables` still holds only the built-in tables.
 
 ## Acquisition clocks and standalone NWB export

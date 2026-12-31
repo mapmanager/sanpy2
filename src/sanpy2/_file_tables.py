@@ -10,6 +10,8 @@ SavedCollection.save_file_table and get_file_table are the public API.
 """
 
 import csv
+import json
+import logging
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -19,10 +21,12 @@ from typing import Any
 from sanpy2._storage import _write_schemas
 from sanpy2.analysis.pooling import _SUMMARY_FIELDS, POOL_MODELS, PoolIdentity, _model
 from sanpy2.discovery import TableLink
-from sanpy2.nicepool.layouts import file_table_layout, save_layout
+from sanpy2.nicepool.layouts import file_table_layout, layout_columns, save_layout
 from sanpy2.recording import SavedRecordingRow
 from sanpy2.schema import Model
 from sanpy2.tables import model_frame
+
+logger = logging.getLogger(__name__)
 
 SHARED_COLUMNS = frozenset(PoolIdentity.model_fields) | _SUMMARY_FIELDS
 """Columns SanPy2 fills in for every pooled row. A script cannot define these."""
@@ -75,7 +79,8 @@ def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[
                      rows: Iterable[SavedRecordingRow], tables: dict[str, TableLink]) -> None:
     """Write the CSV, schema and first layout of an added table, then add its link.
 
-    All rows are checked before any file is written. An existing layout is kept.
+    All rows are checked before any file is written. An existing layout is
+    kept unless it uses a column that the table no longer has.
 
     Args:
         root: Collection directory.
@@ -120,7 +125,11 @@ def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[
     _write_schemas(root / "sanpy2/schemas", {f"pooled_{name}": joined}, overwrite=True)
     _write_records(root / link.path, list(joined.model_fields),
                    [result.model_dump(mode="json") for result in results])
-    if not (root / link.nicepool_state_path).exists():
+    layout = root / link.nicepool_state_path
+    missing = layout_columns(json.loads(layout.read_bytes())) - joined.model_fields.keys() if layout.exists() else set()
+    if missing:
+        logger.warning("Replacing the NicePool layout of table %s, which uses missing columns: %s", name, sorted(missing))
+    if missing or not layout.exists():
         numeric = list(frame[list(model.model_fields)].select_dtypes("number"))
         save_layout(root, link.nicepool_state_path, file_table_layout(numeric))
     tables[f"pooled_{name}"] = link

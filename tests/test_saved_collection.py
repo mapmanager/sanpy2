@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import jsonschema
 import numpy as np
@@ -10,6 +11,7 @@ import pytest
 import zarr
 
 from sanpy2.analysis.batch import CollectionAnalyzer
+from sanpy2.analysis.pooling import POOL_MODELS
 from sanpy2.collection import RecordingCollection, SavedCollection
 from sanpy2.native_analysis.analyzer import analyze
 
@@ -177,3 +179,52 @@ def test_clear_outdated_analysis(tmp_path: Path) -> None:
         store.read_run(row.run_id)
     saved.clear_analysis(row.recording_id)
     assert store.run_ids() == ()
+
+
+def test_failed_run_deletion(tmp_path: Path, monkeypatch) -> None:
+    """Hide runs whose files cannot be deleted, keeping waveforms and metadata."""
+    writeABF1(np.zeros((2, 1600)), str(tmp_path / "a.abf"), 10_000, units="mV")
+    catalog = RecordingCollection.from_folder(tmp_path)
+    catalog.update_metadata("R000001", animal_id="001")
+    root = tmp_path / "batch"
+    list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
+    saved = SavedCollection.open(root)
+    key = saved.to_table().rows[0].recording_id
+
+    def fail(*args, **kwargs) -> None:
+        """Refuse to delete."""
+        raise OSError("locked")
+
+    with monkeypatch.context() as patch:
+        # Replace only this module's reference, so temporary folders still work.
+        patch.setattr("sanpy2.native.shutil", SimpleNamespace(rmtree=fail))
+        with pytest.raises(OSError, match="locked"):
+            saved.clear_analysis(key)
+    saved = SavedCollection.open(root)
+    assert saved.store(key).run_ids() == () and saved.get_pooled_tables().file.empty
+    recording = saved.read_recording(key)
+    assert len(recording.sweeps) == 2 and recording.metadata.animal_id == "001"
+    run = analyze(recording)
+    saved.store(key).append_run(run)
+    saved.refresh(selections={key: run.run_id})
+    assert saved.read_run(key) == run
+
+
+def test_accept_never_filters(tmp_path: Path) -> None:
+    """Load, analyze, save and pool recordings that the user did not accept."""
+    source = Path(__file__).parent / "data/abf/2021_07_20_0010.abf"
+    catalog = RecordingCollection.from_paths([source])
+    results = []
+    for accept in (True, False):
+        catalog.update_metadata("R000001", accept=accept)
+        assert catalog.open(catalog.entries[0]).metadata.accept is accept
+        assert catalog.to_table().rows[0].accept is accept
+        root = tmp_path / str(accept)
+        list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
+        saved = SavedCollection.open(root)
+        row, = saved.to_table().rows
+        assert row.accept is accept and saved.read_run(row.recording_id) is not None
+        tables = saved.get_pooled_tables()
+        results.append((row.spike_count, {name: len(getattr(tables, name)) for name in POOL_MODELS}))
+    assert results[0] == results[1]
+    assert results[0][0] > 0 and results[0][1]["passive"] > 0

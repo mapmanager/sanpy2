@@ -83,6 +83,22 @@ def file_table_layout(columns: list[str]) -> Layout:
     return state
 
 
+def layout_columns(layout: Layout) -> set[str]:
+    """Return every column a layout uses, including in hidden plots and filters.
+
+    Args:
+        layout: Complete NicePool state.
+
+    Returns:
+        Column names that NicePool requires in the table.
+    """
+    columns = set()
+    for plot in layout["plots"]:
+        columns.update(plot.get(key) for key in ("xColumn", "yColumn", "groupColumn", "colorColumn"))
+        columns.update(plot.get("preFilters") or ())
+    return columns - {None}
+
+
 def save_layout(root: Path, relative: str, layout: Layout) -> None:
     """Replace one JSON document without exposing a partial write.
 

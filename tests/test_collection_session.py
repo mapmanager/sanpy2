@@ -1,5 +1,6 @@
 """Exercise lazy mixed sources and bounded interactive recording lifetimes."""
 
+from datetime import UTC, datetime
 import gc
 from pathlib import Path
 import weakref
@@ -13,6 +14,7 @@ from sanpy2.collection_session import CollectionSession
 from sanpy2.exporters.nwb import write_nwb
 from sanpy2.loading import load_recording
 from sanpy2.native_analysis.parameters import DetectionParameters
+from sanpy2.recording import ExperimentalMetadata
 
 
 def test_mixed_session(tmp_path: Path) -> None:
@@ -95,9 +97,13 @@ def test_group_identity_and_lru(tmp_path: Path) -> None:
     writeABF1(np.zeros((2, 1600)), str(source), 10_000, units="mV")
     collection = RecordingCollection.from_paths(
         [source, tmp_path / "later.abf"], registry=LoaderRegistry({".abf": loader}))
+    collection.update_metadata("R000001G2", accept=False)
+    loader.calls = 0
     session = CollectionSession(collection)
+    assert [row.accept for row in session.catalog().rows] == [True, True]
     run = session.open_recording("R000001").analyze_spikes()
     assert [row.item_id for row in session.catalog().rows] == ["R000001", "R000001G2", "R000002"]
+    assert [row.accept for row in session.catalog().rows] == [True, False, True]
     sibling = session.open_recording("R000001G2")
     session.set_cache_limit(1)
     assert session.open_recording("R000001G2") is sibling
@@ -180,3 +186,37 @@ def test_firing_and_annotations(tmp_path: Path) -> None:
     assert restored.recording.metadata.condition == "edited"
     assert restored.run is run
     assert restored.update_metadata(condition=None).metadata.condition is None
+
+
+def test_metadata_edits_before_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Show edits without opening a file, and keep them when opened and evicted."""
+    abf = tmp_path / "source.abf"
+    writeABF1(np.zeros((2, 1600)), str(abf), 10_000, units="mV")
+    paths = [tmp_path / f"{name}.nwb" for name in ("edited", "cleared", "plain")]
+    recording = load_recording(abf).update_acquisition(session_start_time=datetime(2023, 1, 1, tzinfo=UTC))
+    for path in paths:
+        write_nwb(recording.update_metadata(animal_id="001", species="Mus musculus"), path)
+    collection = RecordingCollection.from_paths(paths)
+    edited = {field: f"new {field}" for field in ExperimentalMetadata.model_fields if field != "accept"}
+    collection.update_metadata("R000001", accept=False, **edited)
+    collection.update_metadata("R000002", accept=False)
+    collection.clear_metadata("R000002")
+    expected = [ExperimentalMetadata(accept=False, **edited), ExperimentalMetadata()]
+    session = CollectionSession(collection, cache_limit=1)
+
+    def shown() -> list[ExperimentalMetadata]:
+        """Return the metadata columns of the two changed recordings."""
+        return [ExperimentalMetadata(**row.model_dump(include=set(ExperimentalMetadata.model_fields)))
+                for row in session.catalog().rows[:2]]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RecordingCollection, "open_groups", lambda *args: pytest.fail("Unexpected file read"))
+        assert shown() == expected
+        assert session.catalog().rows[2].species is None  # only the file has it
+    for key, metadata in zip(("R000001", "R000002"), expected):
+        assert session.open_recording(key).recording.metadata == metadata
+        assert shown() == expected
+    assert session.open_recording("R000003").recording.metadata.species == "Mus musculus"
+    assert session.required_entry("R000001") is not None  # evicted
+    assert shown() == expected
+    assert session.open_recording("R000001").recording.metadata == expected[0]

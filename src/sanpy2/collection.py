@@ -230,13 +230,15 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     def metadata_table(self) -> CollectionTable:
         """List source assets without opening files or downloading waveforms.
 
-        Metadata columns show defaults, not edits. Use to_table() for real values.
+        Metadata columns show edits made here and defaults for the rest. Values
+        the loader reads from a file, and edits to its second or later recording
+        group, need the file to be opened. Use to_table() for those.
         """
         identifier, version = self.dandiset_metadata or (None, None)
         return CollectionTable(tuple(
             RecordingRow(
                 selection_key=key, filename=entry.name, source=entry.as_posix(), format=entry.suffix.lower().lstrip("."),
-                dandiset_id=identifier, dandiset_version=version,
+                dandiset_id=identifier, dandiset_version=version, **self._overrides.get((entry, 0), {}),
             )
             for key, entry in self._selection_keys.items()
         ), visibility=self._visibility)
@@ -543,9 +545,10 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         its last row. Call this after the final refresh, and again after
         analyzing any file again.
 
-        Saving the same name again replaces the whole table but keeps its
-        NicePool layout. A new table gets a layout that plots its first four
-        numeric columns. Change it with update_nicepool_layout.
+        A new table gets a NicePool layout that plots its first four numeric
+        columns. Change it with update_nicepool_layout. Saving the same name
+        again replaces the whole table and keeps its layout. If the layout uses
+        a column that no longer exists, it is replaced and a warning is logged.
 
         Args:
             name: Table name in lowercase, such as "example". Built-in names such
@@ -618,6 +621,9 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
 
         Returns:
             Validated contents of sanpy2.json.
+
+        Raises:
+            ValueError: The file is invalid, including an unsafe table name.
         """
         return CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
 
@@ -745,6 +751,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
 
         CSVs that are no longer linked are deleted last, so an interrupted call
         never leaves a link to a missing file. Call refresh() to complete it.
+        Their paths come from the table names, never from the links on disk.
 
         Args:
             updated: Summary rows keyed by recording ID, in collection order.
@@ -753,11 +760,11 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             staged = Path(tmp) / "collection.csv"
             _csv_write(staged, SavedRecordingRow, updated.values())
             index = self._read_index()
-            previous = dict(index.tables)
+            previous = set(index.tables)
             write_pools(self._root, list(updated.values()), index.tables)
             refresh_file_tables(self._root, updated.values(), index.tables)
             staged.replace(self._table_path)
             _publish_index(self._root, index)
-        for name in previous.keys() - index.tables.keys():
-            (self._root / previous[name].path).unlink(missing_ok=True)
         self._rows = updated
+        for name in previous - index.tables.keys():
+            (self._root / f"sanpy2/pooled/{name.removeprefix('pooled_')}.csv").unlink(missing_ok=True)

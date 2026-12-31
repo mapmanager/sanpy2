@@ -7,7 +7,7 @@ one decoded row. Zarr v3 supplies the physical dtype, shape and chunk encoding.
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -55,12 +55,18 @@ class _Index(Model):
     csv_null: Literal[""] = ""
 
 
+type TableName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+
+
 class CollectionIndex(_Index):
-    """Open the collection table for browsing or the batch report for job diagnostics."""
+    """Open the collection table for browsing or the batch report for job diagnostics.
+
+    Table names are restricted because SanPy2 builds file paths from them.
+    """
 
     kind: Literal["collection"] = "collection"
     schema_path: str = "sanpy2/schemas/collection_index.json"
-    tables: dict[str, TableLink]
+    tables: dict[TableName, TableLink]
 
 
 class NwbSeriesLink(Model):

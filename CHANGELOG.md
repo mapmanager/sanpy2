@@ -2,16 +2,20 @@
 
 ## Unreleased
 
+**Regenerate every saved collection and native store made before this version.**
+The `species` and `accept` columns changed the stored tables and metadata. Older
+files do not open, and `reset_column_defaults()` does not convert them.
+
 - Add SavedCollection.save_file_table and get_file_table. A script can add a
   table with one row per analyzed file, saved and plotted like a built-in table.
 
-- Add ExperimentalMetadata.accept, a user decision that starts as True. Add
-  RecordingCollection.clear_metadata and SavedCollection.clear_analysis.
-  Regenerate saved collections for the new column.
+- Add ExperimentalMetadata.accept, a user decision that starts as True.
+  SanPy2 never filters on it.
+
+- Add RecordingCollection.clear_metadata and SavedCollection.clear_analysis.
 
 - Move species from AcquisitionMetadata to ExperimentalMetadata, adding it to
   the collection table and all pooled tables. Set it with update_metadata.
-  Regenerate saved collections and native stores for the new columns.
 
 - Download a complete published Dandiset with RemoteDandiset.download_all,
   verified by SHA-256 and resumable. Local copies of a released version with

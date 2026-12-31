@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2026-12-31 20:20:12 UTC.
+Generated from the Pydantic models on 2026-12-31 21:30:35 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `e8474af971c33a0b3f719d96685227fee82bfffc` (working tree has changes).
+Git source `e4b6797f3c16e498b89122634cbef67fdcc29002` (working tree has changes).
 
 ## Field metadata
 
@@ -918,6 +918,8 @@ Relative links to a CSV, its row schema and optional NicePool workspace.
 
 Open the collection table for browsing or the batch report for job diagnostics.
 
+Table names are restricted because SanPy2 builds file paths from them.
+
 | Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | format | "sanpy2" | — | — | — | — | — | `Literal['sanpy2']` |
@@ -926,7 +928,7 @@ Open the collection table for browsing or the batch report for job diagnostics.
 | schema_path | "sanpy2/schemas/collection_index.json" | — | — | — | — | — | `str` |
 | csv_null | "" | — | — | — | — | — | `Literal['']` |
 | kind | "collection" | — | — | — | — | — | `Literal['collection']` |
-| tables | Required | — | — | — | — | — | `dict[str, TableLink]` |
+| tables | Required | — | — | — | — | — | `dict[TableName, TableLink]` |
 
 ## NwbSeriesLink
 

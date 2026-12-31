@@ -15,7 +15,7 @@ from sanpy2.analysis.batch import CollectionAnalyzer
 from sanpy2.analysis.pooling import POOL_MODELS
 from sanpy2.collection import RecordingCollection, SavedCollection
 from sanpy2.native_analysis.analyzer import analyze
-from sanpy2.nicepool.layouts import file_table_layout, get_default_layout
+from sanpy2.nicepool.layouts import file_table_layout, get_default_layout, layout_columns
 from sanpy2.schema import Model, field_info
 
 
@@ -175,8 +175,8 @@ def test_replaced_analysis(saved: SavedCollection) -> None:
     assert saved.get_file_table("example", ExampleRow).recording_id.tolist() == [second]
 
 
-def test_replace_table(saved: SavedCollection) -> None:
-    """Replace rows and columns together, keeping the layout and other tables."""
+def test_replace_table(saved: SavedCollection, caplog) -> None:
+    """Replace rows and columns together, keeping other tables and a usable layout."""
     class OtherRow(Model):
         """Use different columns."""
 
@@ -186,12 +186,17 @@ def test_replace_table(saved: SavedCollection) -> None:
     _save(saved)
     saved.save_file_table("other", OtherRow, {first: OtherRow(score=1)})
     layout = saved.get_nicepool_layout("example")
+    layout["plots"][3]["pointSize"] = 14
+    saved.update_nicepool_layout("example", layout)
+    _save(saved)
+    assert saved.get_nicepool_layout("example") == layout and not caplog.records
     saved.save_file_table("example", OtherRow, {second: OtherRow(score=2)})
     table = saved.get_file_table("example", OtherRow)
     assert table.score.tolist() == [2] and "peak_mv" not in table
     with pytest.raises(ValueError, match="Invalid result columns"):
         saved.get_file_table("example", ExampleRow)
-    assert saved.get_nicepool_layout("example") == layout
+    assert saved.get_nicepool_layout("example") == file_table_layout(["score"])
+    assert "missing columns: ['peak_mv', 'sweep_total']" in caplog.text
     assert saved.get_file_table("other", OtherRow).score.tolist() == [1]
 
 
@@ -288,6 +293,60 @@ def test_file_table_layout() -> None:
         assert layout["layout"] == size and len(layout["plots"]) == 4
         assert {plot["yColumn"] for plot in layout["plots"]} == set(columns[:4] or ["sweep_count"])
     assert get_default_layout("fi")["plots"][0]["yColumn"] == "observed_rheobase_pa"
+
+
+def test_layout_columns() -> None:
+    """Collect columns from axes, groups, colors and filters of all four plots."""
+    layout = file_table_layout(["score"])
+    layout["plots"][3].update(xColumn="x", groupColumn="group", colorColumn=None, preFilters={"role": "stim"})
+    assert {"score", "x", "group", "role"} <= layout_columns(layout)
+    assert None not in layout_columns(layout)
+
+
+def test_edited_links_never_delete_other_files(saved: SavedCollection) -> None:
+    """Delete by table name only, and refuse a name that leaves the folder."""
+    _save(saved)
+    outside = saved._root.parent / "outside.csv"
+    outside.write_text("recording_id,run_id\n")
+    path = saved._root / "sanpy2.json"
+    index = _index(saved)
+    for table in ("pooled_fi", "pooled_example"):
+        index["tables"][table]["path"] = "../outside.csv"
+    path.write_text(json.dumps(index))
+    for recording_id in _ids(saved):
+        saved.clear_analysis(recording_id)
+    assert outside.exists()
+    assert not list((saved._root / "sanpy2/pooled").glob("*.csv"))
+
+    index["tables"]["pooled_../../../outside"] = index["tables"]["pooled_fi"]
+    path.write_text(json.dumps(index))
+    before = _files(saved)
+    for action in (saved.refresh, saved.get_pooled_tables, lambda: SavedCollection.open(saved._root)):
+        with pytest.raises(ValueError, match="pattern"):
+            action()
+    assert outside.exists() and _files(saved) == before
+
+
+def test_failed_cleanup(saved: SavedCollection, monkeypatch) -> None:
+    """Keep memory and disk in agreement when an old CSV cannot be deleted."""
+    first, second = _ids(saved)
+    saved.save_file_table("example", ExampleRow, {first: ExampleRow()})
+
+    def fail(*args, **kwargs) -> None:
+        """Refuse to delete."""
+        raise OSError("locked")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", fail)
+        with pytest.raises(OSError, match="locked"):
+            saved.clear_analysis(first)
+    assert saved.to_table().rows == SavedCollection.open(saved._root).to_table().rows
+    assert saved.to_table().rows[0].run_id is None
+    assert saved.get_pooled_tables().file.recording_id.tolist() == [second]
+    saved.clear_analysis(first)
+    assert saved.store(first).run_ids() == ()
+    saved.save_file_table("example", ExampleRow, {second: ExampleRow()})
+    assert saved.get_file_table("example", ExampleRow).recording_id.tolist() == [second]
 
 
 def test_example_script(saved: SavedCollection, monkeypatch, capsys) -> None:

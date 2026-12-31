@@ -49,6 +49,10 @@ class CollectionSession:
 
     Borrow a session with open_recording for each operation. Keeping a borrowed
     session after eviction pins its arrays and subsequent edits to it are detached.
+
+    Metadata edits made on the collection before a recording is first opened are
+    included. After that, edit through the session returned by open_recording.
+    Later edits on the collection do not reach this object.
     """
 
     def __init__(self, collection: RecordingCollection, *, cache_limit: int = 2) -> None:
