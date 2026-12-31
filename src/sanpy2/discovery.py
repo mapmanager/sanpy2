@@ -63,6 +63,20 @@ class CollectionIndex(_Index):
     tables: dict[str, TableLink]
 
 
+class NwbSeriesLink(Model):
+    """Identify a complete series in the generated recording.nwb."""
+
+    name: str = Field(min_length=1)
+    sample_count: int = Field(gt=0)
+
+
+class NwbWaveformLink(Model):
+    """Locate the exported acquisition and optional stimulus for one sweep."""
+
+    response: NwbSeriesLink
+    command: NwbSeriesLink | None
+
+
 class ArrayLink(Model):
     """A one-dimensional Zarr array and its physical unit."""
 

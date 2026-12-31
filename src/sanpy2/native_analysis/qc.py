@@ -55,8 +55,8 @@ class QcResult(Model):
                                                 _line("post", "fit_start", "fit_stop"), default=None)
     post_fit_start_mv: float | None = info("Fitted voltage at post start.", "QC", "mV", default=None)
     post_fit_stop_mv: float | None = info("Fitted voltage at post stop.", "QC", "mV", default=None)
-    delta_vm_mv: float | None = info("Post mean minus pre mean.", "QC", "mV", "Mean change", default=None)
-    delta_rms_mv: float | None = info("Post RMS minus pre RMS.", "QC", "mV", "RMS change", default=None)
+    delta_vm_mv: float | None = info("Post mean minus pre mean.", "QC", "mV", "Mean change", default=None, title="Post − pre mean")
+    delta_rms_mv: float | None = info("Post RMS minus pre RMS.", "QC", "mV", "RMS change", default=None, title="Post − pre RMS")
     issues: tuple[AnalysisIssue, ...] = ()
 
 

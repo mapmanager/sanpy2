@@ -26,10 +26,10 @@ class FilterSettings(Model):
     filter_method: Literal["none", "median", "butterworth"] = info(
         "Voltage preprocessing for both detection and measurement.", "filter", default="none")
     median_filter_points: int = info(
-        "Odd median window length.", "filter", "samples", default=3, gt=0)
+        "Odd median window length.", "filter", "samples", default=3, gt=0, title="Median filter window")
     lowpass_hz: float = info(
         "Second-order Butterworth cutoff before forward-backward filtering.", "filter", "Hz",
-        default=3000, gt=0)
+        default=3000, gt=0, title="Low-pass cutoff")
 
     @field_validator("median_filter_points")
     @classmethod

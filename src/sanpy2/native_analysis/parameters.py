@@ -14,14 +14,14 @@ class DetectionParameters(FilterSettings):
     """
 
     dvdt_threshold: float = info(
-        "Positive derivative crossing defining onset.", "detection", "mV/ms", default=20, gt=0)
+        "Positive derivative crossing defining onset.", "detection", "mV/ms", default=20, gt=0, title="dV/dt threshold")
     peak_window_ms: float = info(
         "Maximum time from crossing to peak.", "detection", "ms", default=3, gt=0)
-    min_peak_mv: float = info("Minimum peak voltage.", "detection", "mV", default=-20)
+    min_peak_mv: float = info("Minimum peak voltage.", "detection", "mV", default=-20, title="Minimum peak voltage")
     min_height_mv: float = info(
-        "Minimum peak minus onset voltage.", "detection", "mV", default=10, ge=0)
+        "Minimum peak minus onset voltage.", "detection", "mV", default=10, ge=0, title="Minimum spike height")
     refractory_ms: float = info(
-        "Minimum time between accepted onsets.", "detection", "ms", default=2, ge=0)
+        "Minimum time between accepted onsets.", "detection", "ms", default=2, ge=0, title="Refractory period")
 
     trough_window_ms: float = info(
         "Maximum search time after the peak for the general minimum.", "trough", "ms", default=50, gt=0)

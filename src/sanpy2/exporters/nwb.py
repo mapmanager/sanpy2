@@ -17,6 +17,7 @@ from pynwb.icephys import IZeroClampSeries, CurrentClampSeries, CurrentClampStim
 
 from sanpy2._nwb_metadata import COMMAND_FIELDS, ELECTRODE_FIELDS, RESPONSE_FIELDS, SESSION_FIELDS, SUBJECT_FIELDS
 from sanpy2._provenance import git_commit
+from sanpy2.discovery import NwbSeriesLink, NwbWaveformLink
 from sanpy2.recording import Recording, Sweep, Trace
 
 
@@ -104,7 +105,7 @@ def _series_name(name: str | None, prefix: str, sweep_id: int, existing) -> str:
     return candidate
 
 
-def _add_sweep(nwb: NWBFile, electrode: IntracellularElectrode, sweep: Sweep) -> None:
+def _add_sweep(nwb: NWBFile, electrode: IntracellularElectrode, sweep: Sweep) -> NwbWaveformLink:
     """Write paired series with independent clocks and the runtime sweep ID."""
     a = sweep.acquisition
     origin = a.origin_s
@@ -138,6 +139,11 @@ def _add_sweep(nwb: NWBFile, electrode: IntracellularElectrode, sweep: Sweep) ->
         )
     nwb.add_intracellular_recording(id=sweep.sweep_id, electrode=electrode,
                                     stimulus=stimulus, response=response)
+    return NwbWaveformLink(
+        response=NwbSeriesLink(name=response.name, sample_count=len(response.data)),
+        command=NwbSeriesLink(name=stimulus.name, sample_count=len(stimulus.data))
+        if stimulus is not None else None,
+    )
 
 
 def write_nwb(recording: Recording, path: str | Path) -> None:
@@ -155,8 +161,8 @@ def write_nwb(recording: Recording, path: str | Path) -> None:
     _write_nwb(recording, Path(path))
 
 
-def _write_nwb(recording: Recording, path: Path) -> str:
-    """Return the generated file identifier for native waveform linkage."""
+def _write_nwb(recording: Recording, path: Path) -> tuple[str, dict[int, NwbWaveformLink]]:
+    """Return the generated identifier and final series references by sweep ID."""
     if path.exists():
         raise FileExistsError(path)
     nwb = _session(recording)
@@ -173,8 +179,7 @@ def _write_nwb(recording: Recording, path: Path) -> str:
         **{k: getattr(a, f"electrode_{k}") for k in ELECTRODE_FIELDS},
         cell_id=recording.metadata.cell_id,
     )
-    for sweep in recording.sweeps:
-        _add_sweep(nwb, electrode, sweep)
+    links = {s.sweep_id: _add_sweep(nwb, electrode, s) for s in recording.sweeps}
     with TemporaryDirectory(dir=path.parent) as tmp:
         staged = Path(tmp) / "recording.nwb"
         with NWBHDF5IO(staged, "w") as io:
@@ -184,4 +189,4 @@ def _write_nwb(recording: Recording, path: Path) -> str:
             raise ValueError(f"NWB validation failed: {errors}")
         # Publish atomically without overwriting a file created during validation.
         os.link(staged, path)
-    return nwb.identifier
+    return nwb.identifier, links

@@ -8,6 +8,7 @@ import numpy as np
 from pyabf.abfWriter import writeABF1
 from pynwb import NWBHDF5IO, validate
 import pytest
+import zarr
 
 from sanpy2.exporters.nwb import write_nwb
 from sanpy2.loaders.abf import AbfLoader
@@ -65,6 +66,12 @@ def test_standalone_round_trip(tmp_path: Path) -> None:
     assert loaded.acquisition.session_start_time.isoformat() == start.isoformat()
     store = NativeStore(tmp_path / "recording.zarr")
     store.create(loaded)
+    groups = zarr.open_group(store.path, mode="r+")["sanpy2/recording/sweeps"]
+    links = groups["7"].attrs["nwb_waveforms"]
+    assert links["response"]["sample_count"] == 3
+    assert links["command"]["sample_count"] == 2
+    assert groups["21"].attrs["nwb_waveforms"]["command"] is None
+    assert groups["7"].attrs["nwb_source"]["file_identifier"] == original_id
     path.unlink()
     store.update_metadata(animal_id="008", sex="F")
     edited = store.read_recording().update_acquisition(lab="Corrected")
@@ -76,6 +83,13 @@ def test_standalone_round_trip(tmp_path: Path) -> None:
         assert nwb.identifier != original_id
         assert nwb.lab == "Corrected"
         assert nwb.subject.subject_id == "008" and nwb.subject.sex == "F"
+    links["response"]["name"] = "wrong"
+    groups["7"].attrs["nwb_waveforms"] = links
+    with pytest.raises(ValueError, match="reference mismatch"):
+        store.read_recording()
+    del groups["7"].attrs["nwb_waveforms"]
+    with pytest.raises(ValueError, match="Regenerate"):
+        store.read_recording()
     restored = NwbLoader().open(target)
     assert restored.acquisition.model_copy(update={"notes": edited.acquisition.notes}) == edited.acquisition
     assert original_id in restored.acquisition.notes

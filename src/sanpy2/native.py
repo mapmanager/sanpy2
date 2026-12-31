@@ -10,7 +10,7 @@ import zarr
 
 from sanpy2.schema import Model
 from sanpy2._storage import _csv_read, _csv_write, _write_schemas
-from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, ArrayLink, RecordingIndex, RunIndex, SweepIndex, TableLink, WaveformBackend, _publish_index
+from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, ArrayLink, NwbWaveformLink, RecordingIndex, RunIndex, SweepIndex, TableLink, WaveformBackend, _publish_index
 from sanpy2.epochs import EpochRole, EpochTable
 from sanpy2.native_analysis.run import AnalysisRun, RunMetadata, AnalysisProvenance
 from sanpy2.native_analysis.settings import AnalysisSettings
@@ -65,6 +65,7 @@ _RECORDING_SCHEMAS = {
     "experimental_metadata": ExperimentalMetadata,
     "epochs": EpochTable,
     "nwb_source": NwbSweepSource,
+    "nwb_waveforms": NwbWaveformLink,
 }
 _ARRAY_UNITS = {"voltage_time_s": "s", "voltage_mv": "mV", "current_time_s": "s", "current_pa": "pA"}
 
@@ -132,7 +133,7 @@ class NativeStore:
             if waveform_backend == "nwb":
                 from sanpy2.exporters.nwb import _write_nwb
 
-                nwb_identifier = _write_nwb(recording, stage / "recording.nwb")
+                nwb_identifier, links = _write_nwb(recording, stage / "recording.nwb")
             data = payload.create_group("recording")
             metadata = RecordingMetadata(acquisition=recording.acquisition, source=recording.source,
                                          experimental_metadata=recording.metadata)
@@ -145,6 +146,7 @@ class NativeStore:
                 if sweep.nwb_source is not None:
                     group.attrs["nwb_source"] = sweep.nwb_source.model_dump(mode="json")
                 if waveform_backend == "nwb":
+                    group.attrs["nwb_waveforms"] = links[sweep.sweep_id].model_dump(mode="json")
                     continue
                 traces = {"voltage_time_s": sweep.voltage.time_s, "voltage_mv": sweep.voltage.values}
                 if sweep.current is not None:
@@ -263,7 +265,18 @@ class NativeStore:
         for sweep_id in root.attrs["sweep_ids"]:
             group = data["sweeps"][str(int(sweep_id))]
             if backend == "nwb":
-                voltage, current = waveforms[sweep_id].voltage, waveforms[sweep_id].current
+                if "nwb_waveforms" not in group.attrs:
+                    raise ValueError("Missing nwb_waveforms. Regenerate the NWB-backed collection.")
+                link = NwbWaveformLink.model_validate(group.attrs["nwb_waveforms"])
+                exported = waveforms[sweep_id]
+                voltage, current = exported.voltage, exported.current
+                if (link.response.name != exported.acquisition.response_name
+                        or link.response.sample_count != len(voltage.values)
+                        or (link.command is None) != (current is None)
+                        or (link.command is not None and current is not None and (
+                            link.command.name != exported.acquisition.command_name
+                            or link.command.sample_count != len(current.values)))):
+                    raise ValueError(f"NWB waveform reference mismatch for sweep {sweep_id}")
             else:
                 voltage = Trace(group["voltage_time_s"][:], group["voltage_mv"][:])
                 current = None

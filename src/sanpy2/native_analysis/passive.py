@@ -62,11 +62,11 @@ class PassiveResult(Model):
     steady_start_s: float = info("Start of final averaging interval.", "Timing", "s")
     holding_current_pa: float | None = info("Baseline command.", "Passive", "pA", default=None)
     pulse_current_pa: float | None = info("Pulse command.", "Passive", "pA", default=None)
-    delta_current_pa: float | None = info("Pulse minus baseline current.", "Passive", "pA", default=None)
+    delta_current_pa: float | None = info("Pulse minus baseline current.", "Passive", "pA", default=None, title="Current step")
     baseline_mv: float | None = _feature("Pre-pulse mean.", "passive", "mV", "Baseline",
         _segment("baseline_start_s", "baseline_mv", "pulse_start_s", "baseline_mv"), default=None)
     baseline_std_mv: float | None = info("Population SD before the pulse.", "Passive", "mV", default=None)
-    resting_mv: float | None = info("Baseline mean at zero holding current.", "Passive", "mV", default=None)
+    resting_mv: float | None = info("Baseline mean at zero holding current.", "Passive", "mV", default=None, title="Resting Vm")
     steady_mv: float | None = _feature("Mean at pulse end.", "passive", "mV", "Steady",
         _segment("steady_start_s", "steady_mv", "pulse_stop_s", "steady_mv"), default=None)
     steady_std_mv: float | None = info("Population SD in final interval.", "Passive", "mV", default=None)
@@ -81,9 +81,9 @@ class PassiveResult(Model):
     tau_fit_asymptote_mv: float | None = info("Fitted limiting voltage.", "Tau", "mV", default=None)
     tau_fit_rmse_mv: float | None = info("Root mean squared fit residual.", "Tau", "mV", default=None)
     sag_min_sample: int | None = info("First pulse minimum sample.", "Sag", "samples", default=None)
-    sag_min_s: float | None = info("Time of pulse minimum.", "Sag", "s", default=None)
+    sag_min_s: float | None = info("Time of pulse minimum.", "Sag", "s", default=None, title="Sag minimum time")
     sag_min_mv: float | None = _feature("Minimum on negative pulse.", "passive", "mV", "Minimum",
-        FeaturePlot(signal="vm", geometry="point", x="sag_min_s", y="sag_min_mv"), default=None)
+        FeaturePlot(signal="vm", geometry="point", x="sag_min_s", y="sag_min_mv"), default=None, title="Sag minimum voltage")
     sag_latency_s: float | None = info("Time from onset to minimum.", "Sag", "s", default=None)
     sag_mv: float | None = _feature("Steady minus minimum voltage.", "passive", "mV", "Sag",
         _segment("sag_min_s", "sag_min_mv", "sag_min_s", "steady_mv"), default=None)
