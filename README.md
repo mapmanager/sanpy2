@@ -95,3 +95,9 @@ for item in CollectionAnalyzer().analyze(recordings, output_dir="my-analysis"):
 - For developers: [workflows](docs/development-workflows.md), [design](docs/backend-design.md),
   [file format](docs/native-zarr-layout.md), [schema reference](docs/schema-reference.md)
   and [changes](CHANGELOG.md)
+
+## Citation and license
+
+To cite SanPy2, use the details in [CITATION.cff](CITATION.cff).
+
+SanPy2 is free software under the [GNU General Public License, version 3](LICENSE).

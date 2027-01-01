@@ -1,0 +1,49 @@
+cff-version: 1.2.0
+message: If you use SanPy2 in your research, please cite it using these details.
+type: software
+title: SanPy2
+abstract: >-
+  Python software for analyzing and visualizing whole-cell current-clamp
+  recordings: spike detection, firing rates and membrane properties from NWB,
+  DANDI and ABF data.
+authors:
+  - family-names: Cudmore
+    given-names: Robert H.
+repository-code: https://github.com/mapmanager/sanpy2
+url: https://mapmanager.github.io/sanpy2/
+license: GPL-3.0-only
+keywords:
+  - electrophysiology
+  - neuroscience
+  - patch-clamp
+  - current-clamp
+  - whole-cell
+  - action potentials
+  - spike detection
+  - Neurodata Without Borders
+  - DANDI
+  - Axon Binary Format
+references:
+  - type: article
+    notes: Describes the original SanPy.
+    title: >-
+      SanPy: Software for the analysis and visualization of whole-cell
+      current-clamp recordings
+    authors:
+      - family-names: Guarina
+        given-names: L.
+      - family-names: Le
+        given-names: J. T.
+      - family-names: Griffith
+        given-names: T. N.
+      - family-names: Santana
+        given-names: L. F.
+      - family-names: Cudmore
+        given-names: R. H.
+    journal: Biophysical Journal
+    year: 2024
+    volume: 123
+    issue: 7
+    start: 759
+    end: 769
+    doi: 10.1016/j.bpj.2024.02.025
