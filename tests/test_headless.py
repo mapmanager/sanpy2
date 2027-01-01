@@ -32,3 +32,21 @@ store.append_run(run)
 assert store.read_run(run.run_id) == run
 assert not {"ipfx", "sanpy2.gui", "sanpy2.plotting", "ipywidgets", "plotly"} & sys.modules.keys()
 """], cwd=tmp_path, env=env, check=True)
+
+
+def test_abf_browsing_defers_heavy_imports(tmp_path: Path) -> None:
+    """Keep SciPy and PyNWB out of startup, which the browser Editor pays on every launch."""
+    writeABF1(np.zeros((2, 1600)), str(tmp_path / "input.abf"), 10_000, units="mV")
+    subprocess.run([sys.executable, "-c", """
+import sys
+from pathlib import Path
+from sanpy2.collection import RecordingCollection
+from sanpy2.collection_session import CollectionSession
+from sanpy2.native_analysis.filtering import compute_dvdt
+
+session = CollectionSession(RecordingCollection.from_paths([str(Path("input.abf").resolve())]))
+analysis = session.open_recording(session.catalog().rows[0].item_id)
+compute_dvdt(analysis.recording.sweeps[0].voltage)
+loaded = {"scipy", "pynwb", "hdmf"} & sys.modules.keys()
+assert not loaded, loaded
+"""], cwd=tmp_path, check=True)

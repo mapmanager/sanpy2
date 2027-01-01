@@ -1,11 +1,12 @@
-"""Prepare the voltage used for both event selection and measurements."""
+"""Prepare the voltage used for both event selection and measurements.
+
+SciPy loads on first use so browsing recordings starts quickly.
+"""
 
 from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.ndimage import median_filter
-from scipy.signal import butter, sosfiltfilt
 
 from pydantic import field_validator
 
@@ -56,6 +57,8 @@ def filter_voltage(trace: Trace, parameters: FilterSettings) -> NDArray[np.float
     if parameters.filter_method == "none":
         return trace.values
     if parameters.filter_method == "median":
+        from scipy.ndimage import median_filter
+
         return median_filter(trace.values, size=parameters.median_filter_points, mode="nearest")
 
     dt = np.diff(trace.time_s)
@@ -65,6 +68,8 @@ def filter_voltage(trace: Trace, parameters: FilterSettings) -> NDArray[np.float
     nyquist = 0.5 / interval
     if parameters.lowpass_hz >= nyquist or np.isclose(parameters.lowpass_hz, nyquist, rtol=1e-12, atol=0):
         raise ValueError(f"Butterworth cutoff must be below Nyquist ({nyquist:g} Hz)")
+    from scipy.signal import butter, sosfiltfilt
+
     sos = butter(2, parameters.lowpass_hz, fs=1 / interval, output="sos")
     return sosfiltfilt(sos, trace.values)
 

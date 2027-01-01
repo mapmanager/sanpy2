@@ -4,7 +4,6 @@ from collections import defaultdict
 from collections.abc import Iterable
 
 import numpy as np
-from scipy.stats import linregress
 
 from sanpy2.epochs import Epoch
 from sanpy2.native_analysis.issues import AnalysisIssue, IssueCode
@@ -176,6 +175,8 @@ def summarize_fi(steps: dict[int, FiStepResult], settings: FiSettings) -> FiResu
     else:
         y = [rates[x] for x in selected]
         try:
+            from scipy.stats import linregress
+
             fit = linregress(selected, y)
             if not np.isfinite([fit.slope, fit.intercept]).all():
                 raise ValueError("Nonfinite FI coefficients")

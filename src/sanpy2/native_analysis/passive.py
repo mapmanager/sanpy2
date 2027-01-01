@@ -6,7 +6,6 @@ from typing import Literal, Self
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import model_validator
-from scipy.optimize import OptimizeWarning, curve_fit
 
 from sanpy2.epochs import Epoch, WaveformType
 from sanpy2.native_analysis.filtering import filter_voltage
@@ -115,6 +114,8 @@ def _fit(t: NDArray, y: NDArray) -> dict[str, float]:
         ValueError: Flat response or nonfinite solution.
         RuntimeError: Least squares did not converge.
     """
+    from scipy.optimize import OptimizeWarning, curve_fit
+
     if np.ptp(y) == 0:
         raise ValueError("Constant voltage cannot identify a time constant")
     initial = (y[-1], y[0] - y[-1], (t[-1] - t[0]) / 3)
@@ -209,6 +210,8 @@ def measure_passive(sweep: Sweep, pulse: Epoch, settings: PassiveSettings) -> Pa
     if mv[fit].size < 4:
         report(IssueCode.INSUFFICIENT_SAMPLES, "tau_s", "Need four or more fit samples.")
     else:
+        from scipy.optimize import OptimizeWarning
+
         try:
             values.update(_fit(t[fit] - start, mv[fit]))
         except (ValueError, RuntimeError, OptimizeWarning, FloatingPointError, np.linalg.LinAlgError) as exc:

@@ -6,6 +6,9 @@
 The `species` and `accept` columns changed the stored tables and metadata. Older
 files do not open, and `reset_column_defaults()` does not convert them.
 
+- Load SciPy and PyNWB on first use. Opening and browsing an ABF file no longer
+  imports either, which shortens startup in the browser Editor.
+
 - Add SavedCollection.save_file_table and get_file_table. A script can add a
   table with one row per analyzed file, saved and plotted like a built-in table.
 

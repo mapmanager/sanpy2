@@ -1,4 +1,7 @@
-"""Open explicitly paired voltage and stimulus sweeps from local NWB files."""
+"""Open explicitly paired voltage and stimulus sweeps from local NWB files.
+
+PyNWB loads when the first file is opened, so ABF workflows never import it.
+"""
 
 from collections import defaultdict
 from dataclasses import replace
@@ -7,8 +10,6 @@ import logging
 from pathlib import Path
 
 import numpy as np
-from pynwb import NWBHDF5IO
-from pynwb.icephys import IZeroClampSeries, CurrentClampSeries, CurrentClampStimulusSeries
 
 from sanpy2._nwb_metadata import COMMAND_FIELDS, ELECTRODE_FIELDS, RESPONSE_FIELDS, SESSION_FIELDS, SUBJECT_FIELDS
 from sanpy2.recording import (
@@ -50,6 +51,8 @@ class NwbLoader:
 
     def open_recordings(self, path: Path) -> tuple[Recording, ...]:
         """Open one analyzed recording group per current-clamp electrode."""
+        from pynwb import NWBHDF5IO
+
         path = Path(path).resolve(strict=True)
         with NWBHDF5IO(str(path), mode="r") as io:
             nwb = io.read()
@@ -92,6 +95,8 @@ class NwbLoader:
         return Recording(source, tuple(sweeps), metadata, acquisition=acquisition)
 
     def _read_sweeps(self, nwb, path: Path) -> dict[str, list[Sweep]]:
+        from pynwb.icephys import CurrentClampSeries, CurrentClampStimulusSeries, IZeroClampSeries
+
         table = nwb.intracellular_recordings
         pairs = []
         has_table = table is not None and len(table) > 0
