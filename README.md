@@ -6,6 +6,8 @@ to plot and share.
 
 **[Try it in your browser](https://mapmanager.github.io/sanpy2-web/)**, with nothing to install.
 
+**[Read the documentation](https://mapmanager.github.io/sanpy2/)** for guides and worked examples.
+
 ## What it measures
 
 - **Spikes.** Detect every spike and measure more than 30 features of each, including
