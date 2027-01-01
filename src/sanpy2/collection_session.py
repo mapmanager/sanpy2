@@ -18,7 +18,7 @@ from sanpy2.recording import ExperimentalMetadata, Recording, RecordingRow
 
 def _signature(recording: Recording) -> bytes:
     """Identify loaded analysis inputs without reading the file again or keeping arrays."""
-    digest = sha256(recording.source.model_dump_json(exclude={"ingested_at"}).encode())
+    digest = sha256(recording.source.model_dump_json(exclude={"ingested_at", "sanpy2_git_commit"}).encode())
     for sweep in recording.sweeps:
         digest.update(str(sweep.sweep_id).encode())
         digest.update(sweep.epochs.model_dump_json().encode())

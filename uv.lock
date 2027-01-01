@@ -2263,6 +2263,7 @@ name = "sanpy2"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "h5py" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "platformdirs" },
@@ -2299,6 +2300,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "h5py", specifier = ">=3" },
     { name = "ipfx", marker = "extra == 'ipfx'", specifier = "==2.1.2" },
     { name = "ipywidgets", marker = "extra == 'gui'", specifier = ">=8" },
     { name = "jupyterlab", marker = "extra == 'gui'", specifier = ">=4" },

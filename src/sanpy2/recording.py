@@ -81,6 +81,9 @@ class SourceProvenance(Model):
     ingested_at: AwareDatetime = field_info(
         "UTC ingest time.", "Source", default_factory=lambda: datetime.now(UTC)
     )
+    sanpy2_git_commit: str | None = field_info(
+        "SanPy2 commit that read the source, if run from a Git checkout. Local edits are not represented.",
+        "Source", default=None)
 
 
 class AcquisitionMetadata(Model):

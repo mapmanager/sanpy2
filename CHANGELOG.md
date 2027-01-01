@@ -6,6 +6,11 @@
 The `species` and `accept` columns changed the stored tables and metadata. Older
 files do not open, and `reset_column_defaults()` does not convert them.
 
+- Write identical NWB files for an unchanged recording, so that uploads can skip
+  them. The identifier and object IDs are derived from the contents, and the
+  creation date comes from the source file. The SanPy2 commit that read a recording
+  moves from the NWB notes to source.sanpy2_git_commit.
+
 - Change the default detection settings to a 10 mV/ms dV/dt threshold, a 5 ms peak
   window and a 10 ms fast AHP window. Saved runs keep their own settings. The slow
   preset is unchanged. In Dandiset 001261, fast AHPs rise from 58% to 79% of spikes.

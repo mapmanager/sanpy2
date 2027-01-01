@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2027-01-01 03:04:57 UTC.
+Generated from the Pydantic models on 2027-01-01 03:57:31 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `c57272f1f70c4639d32fc99cb8387a98c330e14a` (working tree has changes).
+Git source `dfd6169502a462de8f58edd3001fbb07d2918db0` (working tree has changes).
 
 ## Field metadata
 
@@ -112,6 +112,7 @@ Retain the original ingest location independently of native storage.
 | nwb_creation_dates | [] | — | — | Source | True | Original NWB file creation history as decoded by PyNWB. | `tuple[datetime.datetime, ...]` |
 | acquired_at | null | — | — | Source | True | Unedited acquisition start reported at ingest, with offset if known. | `datetime.datetime \| None` |
 | ingested_at | Generated at runtime | — | — | Source | True | UTC ingest time. | `pydantic.types.AwareDatetime` |
+| sanpy2_git_commit | null | — | — | Source | True | SanPy2 commit that read the source, if run from a Git checkout. Local edits are not represented. | `str \| None` |
 
 ## AcquisitionMetadata
 

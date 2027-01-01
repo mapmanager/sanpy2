@@ -8,6 +8,7 @@ import numpy as np
 
 from pyabf import ABF
 
+from sanpy2._provenance import git_commit
 from sanpy2.epochs import Epoch, EpochTable, WaveformType
 from sanpy2.recording import AcquisitionMetadata, Recording, SourceProvenance, Sweep, SweepAcquisition, Trace
 
@@ -113,6 +114,6 @@ class AbfLoader:
         )
         return Recording(
             SourceProvenance(locator=str(path), format="abf", loader_version=version("pyabf"),
-                             acquired_at=acquisition.session_start_time),
+                             acquired_at=acquisition.session_start_time, sanpy2_git_commit=git_commit()),
             tuple(sweeps), acquisition=acquisition,
         )

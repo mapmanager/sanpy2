@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from sanpy2._nwb_metadata import COMMAND_FIELDS, ELECTRODE_FIELDS, RESPONSE_FIELDS, SESSION_FIELDS, SUBJECT_FIELDS
+from sanpy2._provenance import git_commit
 from sanpy2.recording import (
     AcquisitionMetadata, ExperimentalMetadata, NwbCurrentCalibration, NwbSweepSource,
     Recording, SourceProvenance, Sweep, SweepAcquisition, Trace,
@@ -91,7 +92,8 @@ class NwbLoader:
             age_reference=getattr(subject, "age__reference", None),
         )
         source = SourceProvenance(locator=str(path), format="nwb", loader_version=version("pynwb"),
-                                  acquired_at=nwb.session_start_time, nwb_creation_dates=tuple(nwb.file_create_date))
+                                  acquired_at=nwb.session_start_time, nwb_creation_dates=tuple(nwb.file_create_date),
+                                  sanpy2_git_commit=git_commit())
         return Recording(source, tuple(sweeps), metadata, acquisition=acquisition)
 
     def _read_sweeps(self, nwb, path: Path) -> dict[str, list[Sweep]]:

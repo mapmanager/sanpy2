@@ -376,7 +376,8 @@ if start is not None and start.tzinfo is None:
 
 If the entire date is absent, supply the verified aware datetime directly.
 Missing sweep offsets also require recovery from acquisition records.
-Do not use the current date. A new file receives a new identifier.
+Do not use the current date. The identifier is derived from the contents, so an
+unchanged recording always gives the same file.
 The writer validates the temporary output with PyNWB, then creates a hard
 link at the destination so concurrent exports cannot overwrite existing files.
 Use a filesystem supporting hard links.

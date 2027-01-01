@@ -2,21 +2,24 @@
 
 All input comes from memory. The writer never opens the original acquisition,
 copies unrelated NWB objects, or imports analysis and extension packages.
+Equal recordings give byte-identical files with the same SanPy2, PyNWB and HDF5
+versions, so that publishing tools can skip unchanged files.
 """
 
+from hashlib import file_digest
 import os
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import uuid4
+from uuid import UUID, uuid5
 
+import h5py
 import numpy as np
 from pynwb import NWBFile, NWBHDF5IO, validate
 from pynwb.file import Subject
 from pynwb.icephys import IZeroClampSeries, CurrentClampSeries, CurrentClampStimulusSeries, IntracellularElectrode
 
 from sanpy2._nwb_metadata import COMMAND_FIELDS, ELECTRODE_FIELDS, RESPONSE_FIELDS, SESSION_FIELDS, SUBJECT_FIELDS
-from sanpy2._provenance import git_commit
 from sanpy2.discovery import NwbSeriesLink, NwbWaveformLink
 from sanpy2.recording import Recording, Sweep, Trace
 
@@ -25,6 +28,9 @@ CURRENT_CORRECTION = (
     "SanPy2 inferred raw stimulus values in pA despite source units of amperes "
     "with conversion 1 and zero offset. Export uses conversion 1e-12 A per stored unit."
 )
+
+
+_NO_ID = UUID(int=0)
 
 
 def corrected_sweeps(recording: Recording) -> list[int]:
@@ -47,15 +53,17 @@ def _source_notes(recording: Recording) -> str:
                     lines.append(f"DANDI {key}: {value}")
         if source.nwb_creation_dates:
             lines.append("Source file_create_date: " + ", ".join(d.isoformat() for d in source.nwb_creation_dates))
-        if commit := git_commit():
-            lines.append(f"SanPy2 Git HEAD: {commit}")
     if corrected := corrected_sweeps(recording):
         lines.append(f"{CURRENT_CORRECTION} Sweep IDs: {corrected}")
     return "\n".join(filter(None, lines))
 
 
 def _session(recording: Recording) -> NWBFile:
-    """Map standard session and subject fields, assigning a new file identifier."""
+    """Map standard session and subject fields without a final file identifier.
+
+    The creation date is the source file's history, or the session start when the
+    source has none. SourceProvenance.ingested_at holds the time SanPy2 read it.
+    """
     a = recording.acquisition
     metadata = recording.metadata
     # PyNWB attaches local timezone information to naive header times and warns.
@@ -77,7 +85,8 @@ def _session(recording: Recording) -> NWBFile:
         if value is not None:
             subject[name] = value
     return NWBFile(
-        **fields, identifier=str(uuid4()), subject=Subject(**subject) if subject else None,
+        **fields, identifier=str(_NO_ID), subject=Subject(**subject) if subject else None,
+        file_create_date=list(recording.source.nwb_creation_dates) or a.session_start_time,
         was_generated_by=[["SanPy2", version("sanpy2")]],
     )
 
@@ -146,8 +155,35 @@ def _add_sweep(nwb: NWBFile, electrode: IntracellularElectrode, sweep: Sweep) ->
     )
 
 
+def _assign_ids(path: Path, namespace: UUID) -> None:
+    """Replace the file identifier and PyNWB's random object IDs.
+
+    Each object ID depends on the namespace and the object's path in the file.
+    """
+    def assign(name: str, item: h5py.Group | h5py.Dataset) -> None:
+        if "object_id" in item.attrs:
+            item.attrs.modify("object_id", str(uuid5(namespace, name)))
+
+    with h5py.File(path, "r+") as file:
+        file["identifier"][()] = str(namespace)
+        assign("/", file)
+        file.visititems(assign)
+
+
+def _identify_by_content(path: Path) -> str:
+    """Give a new file an identifier that changes only with its contents."""
+    _assign_ids(path, _NO_ID)
+    with path.open("rb") as stream:
+        identifier = uuid5(_NO_ID, file_digest(stream, "sha256").hexdigest())
+    _assign_ids(path, identifier)
+    return str(identifier)
+
+
 def write_nwb(recording: Recording, path: str | Path) -> None:
     """Validate and publish one current-clamp recording without analysis.
+
+    The identifier is derived from the contents. Writing an unchanged recording
+    again gives an identical file, and any edit gives a new identifier.
 
     Args:
         recording: Normalized runtime samples, acquisition clocks and annotations.
@@ -184,9 +220,10 @@ def _write_nwb(recording: Recording, path: Path) -> tuple[str, dict[int, NwbWave
         staged = Path(tmp) / "recording.nwb"
         with NWBHDF5IO(staged, "w") as io:
             io.write(nwb)
+        identifier = _identify_by_content(staged)
         errors = validate(path=staged)
         if errors:
             raise ValueError(f"NWB validation failed: {errors}")
         # Publish atomically without overwriting a file created during validation.
         os.link(staged, path)
-    return nwb.identifier, links
+    return identifier, links

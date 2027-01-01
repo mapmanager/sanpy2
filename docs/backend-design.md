@@ -477,8 +477,8 @@ Design decisions:
 ## Acquisition clocks and standalone NWB export
 
 `write_nwb(recording, path)` exports the current normalized recording. It
-uses only runtime values and writes a new NWB identifier, SanPy2 generator
-version and one electrode. It opens no input path and performs no analysis.
+uses only runtime values and writes an identifier derived from the contents,
+SanPy2 generator version and one electrode. It opens no input path and performs no analysis.
 The original NWB can contain other electrodes, processing modules, extensions,
 unrelated data, source slices or padding that a Recording does not represent.
 Keep the original for archival use. Editing supported fields and exporting a
@@ -487,6 +487,7 @@ new recording is distinct from editing an arbitrary NWB document in place.
 | Value | Meaning |
 | --- | --- |
 | `recording.source.ingested_at` | Time SanPy2 opened the source |
+| `recording.source.sanpy2_git_commit` | SanPy2 commit that opened the source, if run from a checkout |
 | `recording.source.acquired_at` | Original reported session start, potentially missing or naive |
 | `recording.acquisition.session_start_time` | Editable experiment start, local time allowed |
 | `recording.acquisition.timestamps_reference_time` | Zero of the NWB timestamp clock, defaulting to session start |
@@ -537,10 +538,18 @@ pools and runs stay in native storage.
 
 ### Derivative provenance and metadata review
 
-NWB derivatives get fresh identifiers. Standard notes retain the original notes,
-NWB identifier, asset name, available DANDI references, creation history as
-decoded by PyNWB and available checkout HEAD. HEAD does not identify uncommitted
-edits. Source file dates are separate from acquisition and derivative creation.
+Writing an unchanged recording again gives a byte-identical NWB file, so that
+publishing tools can skip it. The identifier is a hash of the contents. Each
+object ID is derived from the identifier and the object's path. Any edit to the
+samples or NWB metadata gives a new identifier. A different SanPy2, PyNWB or HDF5
+version can also change the file.
+
+`file_create_date` repeats the source file's creation history. An ABF source has
+none, so it uses the session start. The time and SanPy2 commit that read the
+source are in `recording.source` as `ingested_at` and `sanpy2_git_commit`, never
+in the NWB file. The commit does not identify uncommitted edits. Standard notes
+retain the original notes, NWB identifier, asset name, available DANDI references
+and creation history as decoded by PyNWB.
 Native stores predating creation-history capture cannot reconstruct those dates.
 
 Only sweeps carrying the loader's inferred_raw_pa flag trigger correction notes.
