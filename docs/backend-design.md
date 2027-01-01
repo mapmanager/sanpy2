@@ -694,7 +694,7 @@ Marshmallow constraint and PyNWB override for the IPFX extra.
 See `uv.lock` for the resolved PyNWB and HDMF versions. IPFX 2.1.2 declares
 PyNWB 3.1.2 exactly. The uv override deliberately bypasses this pin for
 the comparison notebook's array-based calls. Use uv for the comparison
-extra and verify the notebook on its bundled ABF and CG562 after upgrades.
+extra and verify the notebook on its bundled ABF and NWB after upgrades.
 
 ### Native NWB series identity
 

@@ -1,6 +1,7 @@
 """Exercise the shared notebook viewer without a Jupyter frontend."""
 
 import json
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -29,13 +30,30 @@ def test_browser_navigation(monkeypatch) -> None:
     assert label.value.endswith("Sweep 7") and previous.disabled
 
 
-@pytest.mark.parametrize("name", ["browse_sweeps", "browse_native_collection", "detect_spikes", "plotting", "browse_collection", "abf_detection", "comparison/native_vs_ipfx"])
-def test_notebook_code_compiles(name: str) -> None:
-    """Compile notebook cells independently of a user's recording paths."""
-    path = Path(__file__).resolve().parents[1] / "examples" / "notebooks" / f"{name}.ipynb"
-    for cell in json.loads(path.read_text())["cells"]:
-        if cell["cell_type"] == "code":
-            compile("".join(cell["source"]), str(path), "exec")
+NOTEBOOKS = Path(__file__).resolve().parents[1] / "examples" / "notebooks"
+# test_comparison_notebook.py runs the one that needs the optional ipfx extra.
+# dandiset_export downloads the DANDI tools, so only compile it.
+NOT_RUN = {"native_vs_ipfx", "dandiset_export"}
+
+
+@pytest.mark.parametrize("path", [pytest.param(path, id=path.stem) for path in sorted(NOTEBOOKS.rglob("*.ipynb"))
+                                  if ".ipynb_checkpoints" not in path.parts])
+@pytest.mark.filterwarnings("ignore:Date is missing timezone information")
+def test_notebook_runs(path: Path, monkeypatch, tmp_path: Path) -> None:
+    """Run every notebook on the included recordings, so none goes out of date."""
+    cells = [compile("".join(cell["source"]), str(path), "exec")
+             for cell in json.loads(path.read_text())["cells"] if cell["cell_type"] == "code"]
+    if path.stem in NOT_RUN:
+        return
+    monkeypatch.setenv("MPLBACKEND", "Agg")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    pytest.importorskip("ipywidgets")
+    pytest.importorskip("matplotlib.pyplot")
+    go = pytest.importorskip("plotly.graph_objects")
+    monkeypatch.setattr(go.Figure, "show", lambda *args, **kwargs: None)
+    namespace = {}
+    for cell in cells:
+        exec(cell, namespace)
 
 
 def test_project_kernel() -> None:

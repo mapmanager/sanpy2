@@ -11,7 +11,7 @@ uv run --locked --extra gui --extra ipfx pytest
 
 Default and GUI-only installations omit Allen IPFX. The third command also
 runs the standalone comparison notebook test on the bundled ABF. To compare
-CG562 in Jupyter, see [the comparison instructions](#compare-native-and-ipfx-spikes).
+them in Jupyter, see [the comparison instructions](#compare-native-and-ipfx-spikes).
 
 | Script | Purpose |
 | --- | --- |
@@ -321,7 +321,7 @@ select persisted runs.
 shows raw voltage, both derivatives and command current on linked time axes.
 The optional `ipfx` extra is only needed for this comparison. The notebook
 calls Allen's extractor directly and keeps its full DataFrame separate from
-SanPy2 analysis runs. Start with CG562 mqatfe sweep 15, spike 0, or use the bundled ABF example.
+SanPy2 analysis runs. Start with sweep 10, spike 0 of the bundled macaque recording, or use the bundled ABF example.
 
 ```sh
 uv run --locked --extra gui --extra ipfx jupyter lab examples/notebooks/comparison/native_vs_ipfx.ipynb
@@ -339,8 +339,7 @@ uv run --no-sync python scripts/native_analysis/browse_cg562.py
 The browser opens with all three recordings. Select a filename for waveforms
 or a table under **Pooled analysis** for NicePool. The first launch creates
 `tmp/native_analysis/cg562-zarr/`. Later launches validate and reuse the export.
-The [collection notebook](../examples/notebooks/browse_native_collection.ipynb)
-uses the same directory. Add `--export-only` to prepare it without Node or a browser.
+Add `--export-only` to prepare it without Node or a browser.
 
 ## Render figures
 

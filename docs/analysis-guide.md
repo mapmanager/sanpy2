@@ -1,7 +1,7 @@
 # Analysis guide
 
 Work through a recording or a folder in Python. Run the examples from the
-repository root, where four ABF recordings are included. Install the notebook
+repository root, where four ABF and three NWB recordings are included. Install the notebook
 and plotting tools with `uv sync --locked --extra gui`. See the
 [measurement definitions](native-analysis.md) for how each value is calculated.
 
@@ -38,7 +38,7 @@ shown in the notebook. SanPy2 uses the native analyzer for all production analys
 ## Measure firing frequency and adaptation
 
 Run the [FI notebook](../examples/notebooks/native_analysis/fi_analysis.ipynb)
-to compare the observed rheobase and fitted intercept in CG562.
+to compare the observed rheobase and fitted intercept in an example neuron.
 
 ```sh
 uv run --no-sync jupyter lab examples/notebooks/native_analysis/fi_analysis.ipynb
@@ -65,7 +65,7 @@ and [fit parameters](presets/fi.md).
 ## Compare raw voltage before and after stimulation
 
 Open the [QC notebook](../examples/notebooks/native_analysis/qc_analysis.ipynb)
-to compare CG562 sweeps 13 and 14. Run the following from the repository root.
+to compare the final baselines of two sweeps. Run the following from the repository root.
 
 ```sh
 uv run --no-sync jupyter lab examples/notebooks/native_analysis/qc_analysis.ipynb
@@ -89,7 +89,7 @@ See [QC settings](presets/qc.md) and [issue codes](native-issues.md).
 
 From the repository root with the GUI environment installed, run
 `uv run --no-sync jupyter lab examples/notebooks/native_analysis/passive_analysis.ipynb`.
-Choose **Run All Cells**. The CG562 example opens seal-test sweep 10
+Choose **Run All Cells**. The example opens seal-test sweep 10
 with fit residuals. Select **Zoom to fit** to see the fit window on all
 three panels. Select it again to restore the full pulse. Switch to stim
 and compare sweeps 1, 4 and 10.
@@ -101,7 +101,7 @@ samples remain accessible and native runs label that sweep `excluded` with
 a null spike count and no passive measurements.
 
 Open the [passive analysis notebook](../examples/notebooks/native_analysis/passive_analysis.ipynb)
-with the GUI extra. Select a local CG562 recording or change its input path.
+with the GUI extra. Change its input path to use your own recording.
 
 ```python
 from sanpy2.native_analysis.analyzer import AnalysisSession
