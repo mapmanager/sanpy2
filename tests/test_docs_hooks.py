@@ -37,9 +37,9 @@ def test_clean_output() -> None:
 
 
 def test_self_link() -> None:
-    """Remove the README's one link to this site from the home page."""
+    """Remove the README's badge and sentence about this site from the home page."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     home, count = SELF_LINK.subn("", readme)
-    assert count == 1
-    assert "Read the documentation" not in home
-    assert home.count("\n") == readme.count("\n") - 2
+    assert count == 2
+    assert "](https://mapmanager.github.io/sanpy2/)" not in home
+    assert home.count("\n") == readme.count("\n") - 3

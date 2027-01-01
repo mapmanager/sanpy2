@@ -1,5 +1,10 @@
 # SanPy2
 
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-blue)](https://www.python.org/downloads/)
+[![Docs](https://img.shields.io/badge/docs-online-teal)](https://mapmanager.github.io/sanpy2/)
+[![SanPy paper](https://img.shields.io/badge/SanPy%20paper-10.1016%2Fj.bpj.2024.02.025-blue)](https://doi.org/10.1016/j.bpj.2024.02.025)
+
 SanPy2 analyzes whole-cell current-clamp recordings in Python. Give it a recording or a
 folder of recordings and get tables of spikes, firing rates and membrane properties, ready
 to plot and share.

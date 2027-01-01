@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOKS = "notebooks"
 LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)#\s]+)(#[^)\s]*)?\)")
 
-# README.md links to this site, which the home page does not need.
-SELF_LINK = re.compile(r"^\*\*\[Read the documentation\]\(.*\n\n", re.MULTILINE)
+# README.md links to this site in a badge and a sentence, which the home page does not need.
+SELF_LINK = re.compile(r"^(?:\*\*\[Read the documentation\]\(.*\n\n|\[!\[Docs\]\(.*\n)", re.MULTILINE)
 
 # Saved widget state, and scripts that Jupyter needs to draw it or typeset Plotly labels.
 UNUSED_SCRIPTS = re.compile(
