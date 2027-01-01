@@ -355,6 +355,13 @@ layout to `data_dir/<identifier>/`, including `dandiset.yaml` and `assets.yaml`.
 The remote cache used by `from_source(url, cache_root=...)` stays separate: it
 fetches single assets lazily and names them by asset ID.
 
+`from_url` accepts a web URL or an identifier and resolves the latest published
+version when none is given. Drafts are rejected because their files can change.
+A browser has no urllib network access. It passes its own `open_url` for the
+listing, asks `RecordingCollection.locate_remote(entry)` for the cache path, size
+and URL, and writes the file there itself. Opening then finds a complete cached
+file, so transfer progress and cancellation stay outside SanPy2.
+
 Each NWB file is verified against the SHA-256 in the published manifest.
 A repeated call keeps verified files and fetches the rest. It never overwrites
 a differing file or mixes versions. `dandiset.yaml` is written last.

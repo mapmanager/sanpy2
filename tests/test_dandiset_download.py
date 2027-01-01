@@ -1,9 +1,9 @@
 """Check whole-Dandiset downloads and restored provenance without network access."""
 
 import hashlib
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 import pytest
@@ -144,3 +144,56 @@ def test_modified_or_draft_copy_keeps_local_source(archive: Archive, tmp_path: P
     (root / "dandiset.yaml").write_text("identifier: DANDI:001261\nversion: draft\n")
     recordings = RecordingCollection.from_local_dandiset(root)
     assert recordings.open(Path(PATHS[1])).source.locator == str(root / PATHS[1])
+
+
+@pytest.mark.parametrize("reference", [
+    "001261", " DANDI:001261 ", "dandi:001261/0.250917.2023", "001261/0.250917.2023",
+    "https://dandiarchive.org/dandiset/001261", "https://dandiarchive.org/dandiset/001261/0.250917.2023/",
+    "https://dandiarchive.org/dandiset/001261/0.250917.2023/files?location=",
+])
+def test_reference_forms_resolve_one_release(reference: str) -> None:
+    """List the same release from every reference form through a supplied reader."""
+    requests = []
+
+    def open_url(url: str) -> StringIO:
+        requests.append(url)
+        if url.endswith("/001261/"):
+            return StringIO(json.dumps({"most_recent_published_version": {"version": "0.250917.2023"}}))
+        return StringIO(json.dumps({"results": [], "next": None}))
+
+    remote = RemoteDandiset.from_url(reference, open_url=open_url)
+    assert (remote.dandiset_id, remote.version) == ("001261", "0.250917.2023")
+    assert len(requests) == (1 if "0.250917.2023" in reference else 2)
+
+
+@pytest.mark.parametrize("reference", ["", "1261", "001261/draft", "https://example.org/dandiset/001261",
+                                       "http://dandiarchive.org/dandiset/001261"])
+def test_invalid_references_make_no_request(reference: str) -> None:
+    """Reject unsupported references and mutable drafts before any request."""
+    with pytest.raises(ValueError, match="Dandiset"):
+        RemoteDandiset.from_url(reference, open_url=lambda url: pytest.fail(url))
+
+
+def test_unpublished_dandiset_is_rejected() -> None:
+    """Explain that a Dandiset holding only a draft cannot be opened."""
+    with pytest.raises(ValueError, match="no published version"):
+        RemoteDandiset.from_url("001261", open_url=lambda url: StringIO('{"most_recent_published_version": null}'))
+
+
+def test_externally_transferred_file_opens_without_a_download(tmp_path: Path, write_test_nwb, monkeypatch) -> None:
+    """Open a file that the caller placed at the located cache path."""
+    monkeypatch.setattr(dandi, "urlopen", lambda *args, **kwargs: pytest.fail("Unexpected download"))
+    nwb = tmp_path / "sample.nwb"
+    write_test_nwb(nwb)
+    content = nwb.read_bytes()
+    asset = dandi.DandiAsset(UUID(int=1), PurePosixPath("sub-a/a.nwb"), len(content))
+    collection = RecordingCollection.from_dandiset(
+        RemoteDandiset("001261", "0.250917.2023", (asset,)), tmp_path / "cache")
+    entry, = collection.entries
+    located = collection.locate_remote(entry)
+    assert not located.cache_hit and located.size == len(content)
+    located.local_path.parent.mkdir(parents=True)
+    located.local_path.write_bytes(content)
+    assert collection.locate_remote(entry).cache_hit
+    assert collection.open(entry).source.locator == located.download_url
+    assert RecordingCollection.from_folder(tmp_path).locate_remote(entry) is None

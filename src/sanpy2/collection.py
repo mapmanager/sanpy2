@@ -33,7 +33,9 @@ from sanpy2.nicepool.presets import Presets, preset_path, read_presets, validate
 from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, BatchReportRow, CollectionIndex, WaveformBackend, _publish_index
 from sanpy2.native import NativeStore
 from sanpy2.loaders.abf import AbfLoader
-from sanpy2.loaders.dandi import ManifestAsset, RemoteDandiset, is_release, parse_manifest, published_source
+from sanpy2.loaders.dandi import (
+    CachedDandiAsset, ManifestAsset, RemoteDandiset, is_release, parse_manifest, published_source,
+)
 from sanpy2.loaders.nwb import NwbLoader
 from sanpy2.recording import DandiSource, ExperimentalMetadata, Recording, RecordingRow, SavedRecordingRow
 from sanpy2.schema import Model
@@ -211,15 +213,33 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
         if isinstance(source, str) and source.startswith(("https://", "http://")):
             if cache_root is None:
                 raise ValueError("Remote DANDI requires a cache_root")
-            remote = RemoteDandiset.from_url(source)
-            return cls(
-                Path(cache_root).expanduser().resolve(), tuple(Path(asset.path) for asset in remote.assets),
-                LoaderRegistry(), (remote.dandiset_id, remote.version), remote, source,
-            )
+            return cls.from_dandiset(RemoteDandiset.from_url(source), cache_root)
         root = Path(source).expanduser()
         if (root / "dandiset.yaml").is_file():
             return cls.from_local_dandiset(root)
         return cls.from_folder(root, max_depth=max_depth)
+
+    @classmethod
+    def from_dandiset(cls, remote: RemoteDandiset, cache_root: Path) -> "RecordingCollection":
+        """Catalog a listed Dandiset and download each file when it is opened.
+
+        Args:
+            remote: Published Dandiset listing.
+            cache_root: Directory for downloaded files.
+        """
+        return cls(
+            Path(cache_root).expanduser().resolve(), tuple(Path(asset.path) for asset in remote.assets),
+            LoaderRegistry(), (remote.dandiset_id, remote.version), remote,
+            f"https://dandiarchive.org/dandiset/{remote.dandiset_id}/{remote.version}",
+        )
+
+    def locate_remote(self, entry: Path) -> CachedDandiAsset | None:
+        """Describe a remote entry's cached file without downloading, or None if local.
+
+        Raises:
+            KeyError: The entry is not in a remote collection.
+        """
+        return None if self._remote is None else self._remote.locate(PurePosixPath(entry), self.root)
 
     def __str__(self) -> str:
         """Summarize the catalog without opening its entries."""

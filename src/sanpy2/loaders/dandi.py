@@ -1,5 +1,6 @@
 """Discover public DANDI assets and open selected NWB files through PyNWB."""
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 import hashlib
@@ -9,6 +10,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 from tempfile import NamedTemporaryFile
+from typing import IO
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 from uuid import UUID
@@ -23,7 +25,31 @@ logger = logging.getLogger(__name__)
 _API = "https://api.dandiarchive.org"
 _MANIFESTS = "https://dandiarchive.s3.amazonaws.com/dandisets"
 _RELEASE = re.compile(r"\d+\.\d+\.\d+")
-_WEB_PATH = re.compile(r"/dandiset/(\d{6})/([\d.]+)/?")
+_WEB_PATH = re.compile(r"/dandiset/(\d{6})(?:/([^/]+))?(?:/files)?/?")
+_IDENTIFIER = re.compile(r"(?:DANDI:)?(\d{6})(?:/([^/]+))?", re.IGNORECASE)
+
+UrlOpener = Callable[[str], IO]
+
+
+def _open_url(url: str) -> IO:
+    return urlopen(url, timeout=30)
+
+
+def _parse_reference(reference: str) -> tuple[str, str | None]:
+    """Split a DANDI identifier or web URL into its identifier and optional version."""
+    text = reference.strip()
+    parsed = urlsplit(text)
+    if parsed.scheme == "https" and parsed.netloc == "dandiarchive.org":
+        match = _WEB_PATH.fullmatch(parsed.path)
+    else:
+        match = _IDENTIFIER.fullmatch(text)
+    if not match:
+        raise ValueError("Use a Dandiset such as 001261, DANDI:001261/0.250917.2023 "
+                         "or https://dandiarchive.org/dandiset/001261/0.250917.2023")
+    identifier, version = match.groups()
+    if version is not None and not is_release(version):
+        raise ValueError(f"A published Dandiset version is required, not {version!r}")
+    return identifier, version
 
 
 def _assets_url(dandiset_id: str, version: str) -> str:
@@ -46,7 +72,7 @@ def _fetch(url: str, destination: Path, size: int, sha256: str | None = None) ->
     with NamedTemporaryFile(dir=destination.parent, delete=False) as staged:
         temporary = Path(staged.name)
         try:
-            with urlopen(url, timeout=30) as response:
+            with _open_url(url) as response:
                 shutil.copyfileobj(response, staged)
             staged.flush()
             if staged.tell() != size:
@@ -146,6 +172,7 @@ class CachedDandiAsset:
     """Expose the local file, cache hit status, and original archive identity."""
 
     local_path: Path
+    size: int
     cache_hit: bool
     download_url: str
     source: DandiSource
@@ -178,25 +205,28 @@ class RemoteDandiset:
         return _assets_url(self.dandiset_id, self.version)
 
     @classmethod
-    def from_url(cls, url: str) -> "RemoteDandiset":
-        """List NWB assets from a versioned public DANDI Archive URL.
+    def from_url(cls, url: str, *, open_url: UrlOpener = _open_url) -> "RemoteDandiset":
+        """List NWB assets from a public DANDI Archive URL or identifier.
 
         Args:
-            url: Public DANDI Archive URL containing a released version.
+            url: Web URL or identifier such as 001261 or DANDI:001261/0.250917.2023.
+                The latest published version is used when none is given.
+            open_url: Reads one listing URL and returns a context-managed stream.
+                Supply this where urllib has no network access, as in a browser.
 
         Returns:
             Catalog sorted by Dandiset-relative asset path.
 
         Raises:
-            ValueError: If the URL or a catalog page is invalid.
+            ValueError: If the reference, version or a catalog page is invalid.
         """
-        parsed = urlsplit(url)
-        match = _WEB_PATH.fullmatch(parsed.path)
-        if parsed.scheme != "https" or parsed.netloc != "dandiarchive.org" or not match:
-            raise ValueError("Use a versioned URL such as https://dandiarchive.org/dandiset/001261/0.250917.2023")
-        identifier, version = match.groups()
-        if not is_release(version):
-            raise ValueError("A published Dandiset version is required")
+        identifier, version = _parse_reference(url)
+        if version is None:
+            with open_url(f"{_API}/api/dandisets/{identifier}/") as response:
+                latest = json.load(response).get("most_recent_published_version")
+            if not latest or not is_release(latest["version"]):
+                raise ValueError(f"Dandiset {identifier} has no published version")
+            version = latest["version"]
         catalog = cls(identifier, version, ())
         assets = []
         seen = set()
@@ -206,7 +236,7 @@ class RemoteDandiset:
             if parsed_page._replace(query="", fragment="").geturl() != catalog._assets_url or page_url in seen:
                 raise ValueError("Invalid DANDI catalog pagination")
             seen.add(page_url)
-            with urlopen(page_url, timeout=30) as response:
+            with open_url(page_url) as response:
                 page = json.load(response)
             for item in page["results"]:
                 path = _nwb_path(item["path"])
@@ -220,6 +250,30 @@ class RemoteDandiset:
         if len({asset.path for asset in assets}) != len(assets):
             raise ValueError("DANDI catalog contains duplicate asset paths")
         return replace(catalog, assets=tuple(sorted(assets, key=lambda asset: asset.path)))
+
+    def locate(self, asset_path: PurePosixPath, cache_root: Path) -> CachedDandiAsset:
+        """Describe one asset's cache location without downloading it.
+
+        A caller may transfer the file itself. Once a file of the published size
+        is at local_path, download() and open() use it.
+
+        Args:
+            asset_path: Exact Dandiset-relative path from this catalog.
+            cache_root: Directory for downloaded files.
+
+        Returns:
+            Cache location, expected size, hit status and remote provenance.
+
+        Raises:
+            KeyError: If the asset path is absent.
+        """
+        asset = next((asset for asset in self.assets if asset.path == asset_path), None)
+        if asset is None:
+            raise KeyError(asset_path)
+        download_url, dandi = published_source(self.dandiset_id, self.version, asset)
+        destination = Path(cache_root).resolve() / self.dandiset_id / self.version / f"{asset.asset_id}.nwb"
+        cache_hit = destination.is_file() and destination.stat().st_size == asset.size
+        return CachedDandiAsset(destination, asset.size, cache_hit, download_url, dandi)
 
     def download(self, asset_path: PurePosixPath, cache_root: Path) -> CachedDandiAsset:
         """Download one published asset or reuse its complete cached file.
@@ -235,15 +289,10 @@ class RemoteDandiset:
             KeyError: If the asset path is absent.
             OSError: If downloading fails or returns a different byte count.
         """
-        asset = next((asset for asset in self.assets if asset.path == asset_path), None)
-        if asset is None:
-            raise KeyError(asset_path)
-        download_url, dandi = published_source(self.dandiset_id, self.version, asset)
-        destination = Path(cache_root).resolve() / self.dandiset_id / self.version / f"{asset.asset_id}.nwb"
-        cache_hit = destination.is_file() and destination.stat().st_size == asset.size
-        if not cache_hit:
-            _fetch(download_url, destination, asset.size)
-        return CachedDandiAsset(destination, cache_hit, download_url, dandi)
+        asset = self.locate(asset_path, cache_root)
+        if not asset.cache_hit:
+            _fetch(asset.download_url, asset.local_path, asset.size)
+        return asset
 
     def download_all(self, data_dir: str | Path, *, workers: int = 4) -> DandisetDownload:
         """Download every NWB asset into a standard local Dandiset directory.
@@ -307,7 +356,7 @@ class RemoteDandiset:
         return DandisetDownload(root, len(missing), len(local))
 
     def _metadata(self, name: str) -> bytes:
-        with urlopen(f"{_MANIFESTS}/{self.dandiset_id}/{self.version}/{name}", timeout=30) as response:
+        with _open_url(f"{_MANIFESTS}/{self.dandiset_id}/{self.version}/{name}") as response:
             return response.read()
 
     def _check_version(self, content: bytes) -> None:

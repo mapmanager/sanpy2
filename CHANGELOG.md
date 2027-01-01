@@ -6,6 +6,11 @@
 The `species` and `accept` columns changed the stored tables and metadata. Older
 files do not open, and `reset_column_defaults()` does not convert them.
 
+- RemoteDandiset.from_url also accepts 001261 and DANDI:001261/0.250917.2023, and
+  uses the latest published version when none is given. Its open_url argument
+  replaces urllib for the listing. RecordingCollection.from_dandiset catalogs a
+  listing, and locate_remote reports where a file is cached before it is downloaded.
+
 - Load SciPy and PyNWB on first use. Opening and browsing an ABF file no longer
   imports either, which shortens startup in the browser Editor.
 
