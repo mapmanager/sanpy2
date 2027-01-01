@@ -45,3 +45,6 @@ coverage/
 /AGENTS.md
 /docs/nwb-extension-proposal.md
 /docs/roadmaps/nbx-roadmap.md
+
+# Notebook pages kept while writing documentation
+/.cache/

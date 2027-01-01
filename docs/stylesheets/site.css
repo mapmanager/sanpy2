@@ -1,0 +1,6 @@
+/* Plots are drawn on white, so give them an even margin on the dark page. */
+.jupyter-wrapper .jp-OutputArea-output .plotly-graph-div,
+.jupyter-wrapper .jp-RenderedImage img {
+    background: #fff;
+    border-radius: 4px;
+}
