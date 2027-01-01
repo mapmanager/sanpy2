@@ -19,6 +19,7 @@ from sanpy2.native_analysis.run import AnalysisRun
 
 DANDISET = "DANDI:001261/0.250917.2023"
 CACHE = EXPORT.parents[1] / "dandi"
+SAMPLES = Path(__file__).resolve().parents[2] / "samples"
 RECORDINGS = frozenset(map(PurePosixPath, (
     "sub-CG406/sub-CG406_ses-Recordings-from-animal-CG406-on-22-Jun-2022_obj-mnrxih_icephys.nwb",
     "sub-CG543/sub-CG543_ses-Recordings-from-animal-CG543-on-05-Jul-2023_icephys.nwb",
@@ -45,11 +46,11 @@ def covers_sample(run: AnalysisRun) -> bool:
 
 
 def main() -> None:
-    """Write the sample beside the full 001261 export."""
+    """Write the sample to the git-ignored samples folder."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--zarr", action="store_true", help="store waveforms as Zarr arrays instead of NWB")
     zarr = parser.parse_args().zarr
-    target = EXPORT.with_name("001261-sample-zarr" if zarr else "001261-sample")
+    target = SAMPLES / ("001261-sample-zarr" if zarr else "001261-sample")
     if target.exists():
         sys.exit(f"{target} already exists. Delete it to generate a new sample.")
     remote = select_recordings(RemoteDandiset.from_url(DANDISET))

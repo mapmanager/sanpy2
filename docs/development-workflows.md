@@ -41,9 +41,10 @@ uv run --locked python scripts/analyze_recording.py "$root/$asset"
 ## Generate the three-recording sample
 
 `uv run --locked python scripts/native_analysis/generate_sample.py` downloads three
-recordings from Dandiset 001261 and writes `tmp/native_analysis/001261-sample/`.
-Each has spikes and seal-test epochs. SanPy2 Web uses it for development and for its
-automated Viewer check. Add `--zarr` to store waveforms as Zarr arrays.
+recordings from Dandiset 001261 and writes `samples/001261-sample/`.
+Git ignores `samples/`. Each recording has spikes and seal-test epochs. SanPy2 Web uses
+the sample for development, its automated Viewer check and the public Viewer demo.
+Its GitHub workflow generates a fresh copy. To update the local one, delete it and rerun. Add `--zarr` to store waveforms as Zarr arrays.
 
 ## Generate local 001261
 

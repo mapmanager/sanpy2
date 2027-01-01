@@ -32,6 +32,7 @@ node_modules/
 coverage/
 
 # Local recordings and generated analysis stores
+/samples/
 *.nwb
 *.zarr
 *.zarr.zip
