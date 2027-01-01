@@ -55,3 +55,6 @@ gh workflow run docs.yml -R mapmanager/sanpy2
 Or open [the workflow](https://github.com/mapmanager/sanpy2/actions/workflows/docs.yml)
 and choose **Run workflow**. It takes about two minutes. If a notebook or link is
 broken, the build stops and the current site stays online.
+
+Keep `docs/google594259156aa87bf1.html`. Google Search Console uses it to confirm who
+owns the site.
