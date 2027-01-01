@@ -109,3 +109,4 @@ nav:
       - File format: native-zarr-layout.md
       - Schema reference: schema-reference.md
       - Upstream references: upstream-references.md
+  - About: about.md

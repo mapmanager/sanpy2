@@ -38,6 +38,13 @@ in a browser. Open a collection from your computer, or share one from the web wi
 - [Explore 152 recordings](https://mapmanager.github.io/sanpy2-web/?collection=https://data.mapmanager.net/sanpy2-web/datasets/luo_et_al_2024-draft/)
   from Luo et al. 2024, published as [Dandiset 001261](https://dandiarchive.org/dandiset/001261)
 
+## Background
+
+SanPy2 builds on [SanPy](https://cudmore.github.io/SanPy/), our original desktop application for
+analyzing current-clamp recordings. SanPy was published in
+[Biophysical Journal in 2024](https://pubmed.ncbi.nlm.nih.gov/38419330/). Read
+[more about SanPy2's history](docs/about.md).
+
 ## Install
 
 You need Python 3.13 and [uv](https://docs.astral.sh/uv/).
