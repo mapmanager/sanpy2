@@ -1,5 +1,6 @@
 # Documentation site. See docs/documentation-site.md.
 site_name: SanPy2
+site_url: https://mapmanager.github.io/sanpy2/
 site_description: Analyze whole-cell current-clamp recordings in Python
 repo_url: https://github.com/mapmanager/sanpy2
 repo_name: mapmanager/sanpy2

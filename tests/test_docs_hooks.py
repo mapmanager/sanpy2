@@ -9,7 +9,7 @@ pytest.importorskip("mkdocs")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from docs_hooks import clean_output, site_link  # noqa: E402
+from docs_hooks import SELF_LINK, clean_output, site_link  # noqa: E402
 
 REPO = "https://github.com/mapmanager/sanpy2"
 
@@ -34,3 +34,12 @@ def test_clean_output() -> None:
     unused = ('<script type="application/vnd.jupyter.widget-state+json">{"a": "<script>x<\\/script>"}</script>'
               '<script type="module">import "https://cdn.plot.ly/plotly-4.min"</script>')
     assert clean_output(f"{plot}{unused}<pre>{ROOT}/tests/a.nwb</pre>") == f"{plot}<pre>sanpy2/tests/a.nwb</pre>"
+
+
+def test_self_link() -> None:
+    """Remove the README's one link to this site from the home page."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    home, count = SELF_LINK.subn("", readme)
+    assert count == 1
+    assert "Read the documentation" not in home
+    assert home.count("\n") == readme.count("\n") - 2

@@ -1,7 +1,7 @@
 # Run the documentation site
 
 Run these commands from the `sanpy2` folder. Each one installs what it needs,
-then serves the site at <http://127.0.0.1:8000>. Pages reload when you save a
+then serves the site at <http://127.0.0.1:8000/sanpy2/>. Pages reload when you save a
 file. Press Ctrl+C to stop.
 
 ## Edit text

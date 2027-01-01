@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOKS = "notebooks"
 LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)#\s]+)(#[^)\s]*)?\)")
 
+# README.md links to this site, which the home page does not need.
+SELF_LINK = re.compile(r"^\*\*\[Read the documentation\]\(.*\n\n", re.MULTILINE)
+
 # Saved widget state, and scripts that Jupyter needs to draw it or typeset Plotly labels.
 UNUSED_SCRIPTS = re.compile(
     r'<script type="application/vnd\.jupyter\.widget-state\+json">.*?</script>'
@@ -64,7 +67,9 @@ def on_files(files: Files, config: MkDocsConfig) -> Files:
 
 
 def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, **_: object) -> str:
-    """Point links at site pages or GitHub."""
+    """Point links at site pages or GitHub, and drop the home page's link to itself."""
+    if page.file.src_uri == "index.md":
+        markdown = SELF_LINK.sub("", markdown)
     source = Path(page.file.abs_src_path)
     repo_url = config.repo_url.rstrip("/")
     return LINK.sub(lambda match: "](" + site_link(match[1], source, page.file.src_uri, repo_url)
