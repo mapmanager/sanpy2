@@ -45,6 +45,13 @@ uv run --locked --extra gui --extra ipfx --group docs mkdocs build --strict
 
 ## Publish
 
-The [workflow](../.github/workflows/docs.yml) builds the site on every push and
-publishes it from `main`. The repository's **Settings → Pages → Source** must be
-set to **GitHub Actions** once, before the first publication.
+Pushing to GitHub does not change the public site. When the documentation is
+ready, push it, then build and publish `main`:
+
+```sh
+gh workflow run docs.yml -R mapmanager/sanpy2
+```
+
+Or open [the workflow](https://github.com/mapmanager/sanpy2/actions/workflows/docs.yml)
+and choose **Run workflow**. It takes about two minutes. If a notebook or link is
+broken, the build stops and the current site stays online.

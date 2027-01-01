@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2027-01-01 05:46:58 UTC.
+Generated from the Pydantic models on 2027-01-01 16:38:30 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `9068409dc984af9da0c8b7354d9f257f667e6280` (working tree has changes).
+Git source `8bd9e7ba5d4c2e76e1f0872f3d0fb3bb2f490844` (working tree has changes).
 
 ## Field metadata
 
@@ -108,11 +108,11 @@ Retain the original ingest location independently of native storage.
 | locator | Required | — | — | Source | True | Original absolute path or stable URL. | `str` |
 | format | Required | — | — | Source | True | Original recording format. | `str` |
 | loader_version | Required | — | — | Source | True | Version of the source reader. | `str` |
-| dandi | null | — | — | Source | True | Dandiset association. | `DandiSource \| None` |
-| nwb_creation_dates | [] | — | — | Source | True | Original NWB file creation history as decoded by PyNWB. | `tuple[datetime.datetime, ...]` |
+| dandi | null | — | — | DANDI | True | Dandiset association. | `DandiSource \| None` |
+| nwb_creation_dates | [] | — | — | NWB Provenance | True | Original NWB file creation history as decoded by PyNWB. | `tuple[datetime.datetime, ...]` |
 | acquired_at | null | — | — | Source | True | Unedited acquisition start reported at ingest, with offset if known. | `datetime.datetime \| None` |
-| ingested_at | Generated at runtime | — | — | Source | True | UTC ingest time. | `pydantic.types.AwareDatetime` |
-| sanpy2_git_commit | null | — | — | Source | True | SanPy2 commit that read the source, if run from a Git checkout. Local edits are not represented. | `str \| None` |
+| ingested_at | Generated at runtime | — | — | Ingestion | True | UTC ingest time. | `pydantic.types.AwareDatetime` |
+| sanpy2_git_commit | null | — | — | Ingestion | True | SanPy2 commit that read the source, if run from a Git checkout. Local edits are not represented. | `str \| None` |
 
 ## AcquisitionMetadata
 
@@ -125,42 +125,42 @@ reference, when present, is the origin of all sweep offsets.
 | Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | session_start_time | null | — | — | Timing | True | Original session start, possibly local without timezone. | `datetime.datetime \| None` |
-| timestamps_reference_time | null | — | — | Timing | True | Explicit zero of the series clocks. | `pydantic.types.AwareDatetime \| None` |
-| session_description | null | — | — | Session | True | Description of the recording session. | `str \| None` |
-| session_id | null | — | — | Session | True | Laboratory session identifier. | `str \| None` |
-| experimenter | [] | — | — | Session | True | Experimenter names. | `tuple[str, ...]` |
-| lab | null | — | — | Session | True | Laboratory. | `str \| None` |
-| institution | null | — | — | Session | True | Institution. | `str \| None` |
-| experiment_description | null | — | — | Session | True | Experimental design. | `str \| None` |
-| protocol | null | — | — | Session | True | Acquisition protocol. | `str \| None` |
-| keywords | [] | — | — | Session | True | Session keywords. | `tuple[str, ...]` |
-| related_publications | [] | — | — | Session | True | Publication references. | `tuple[str, ...]` |
-| notes | null | — | — | Session | True | Session notes. | `str \| None` |
-| data_collection | null | — | — | Session | True | Data collection methods. | `str \| None` |
-| surgery | null | — | — | Session | True | Surgical procedures. | `str \| None` |
-| slices | null | — | — | Session | True | Slice preparation. | `str \| None` |
-| stimulus_notes | null | — | — | Session | True | Stimulus notes. | `str \| None` |
-| pharmacology | null | — | — | Session | True | Pharmacology notes. | `str \| None` |
-| virus | null | — | — | Session | True | Viral constructs. | `str \| None` |
-| device_name | null | — | — | Hardware | True | Acquisition device. | `str \| None` |
-| device_description | null | — | — | Hardware | True | Device description. | `str \| None` |
-| device_serial_number | null | — | — | Hardware | True | Device serial number. | `str \| None` |
-| device_manufacturer | null | — | — | Hardware | True | Device manufacturer. | `str \| None` |
-| device_model_name | null | — | — | Hardware | True | Device model name. | `str \| None` |
-| device_model_number | null | — | — | Hardware | True | Device model number. | `str \| None` |
-| device_model_description | null | — | — | Hardware | True | Device model description. | `str \| None` |
-| electrode_slice | null | — | — | Hardware | True | Reported slice description. | `str \| None` |
-| electrode_seal | null | — | — | Hardware | True | Reported electrode seal. | `str \| None` |
-| electrode_filtering | null | — | — | Hardware | True | Electrode filtering. | `str \| None` |
-| electrode_initial_access_resistance | null | — | — | Hardware | True | Initial access resistance. | `str \| None` |
-| electrode_name | null | — | — | Hardware | True | Recording electrode or channel. | `str \| None` |
-| electrode_description | null | — | — | Hardware | True | Description of the electrode. | `str \| None` |
-| electrode_location | null | — | — | Hardware | True | Reported electrode location. | `str \| None` |
-| electrode_resistance | null | — | — | Hardware | True | Reported electrode resistance. | `str \| None` |
-| subject_description | null | — | — | Subject | True | Subject description. | `str \| None` |
-| date_of_birth | null | — | — | Subject | True | Subject birth date. | `pydantic.types.AwareDatetime \| None` |
-| weight | null | — | — | Subject | True | Reported subject weight with units. | `str \| None` |
-| age_reference | null | — | — | Subject | True | Reference event for subject age. | `str \| None` |
+| timestamps_reference_time | null | — | — | NWB Timing | True | Explicit zero of the series clocks. | `pydantic.types.AwareDatetime \| None` |
+| session_description | null | — | — | NWB Session | True | Description of the recording session. | `str \| None` |
+| session_id | null | — | — | NWB Session | True | Laboratory session identifier. | `str \| None` |
+| experimenter | [] | — | — | NWB Session | True | Experimenter names. | `tuple[str, ...]` |
+| lab | null | — | — | NWB Session | True | Laboratory. | `str \| None` |
+| institution | null | — | — | NWB Session | True | Institution. | `str \| None` |
+| experiment_description | null | — | — | NWB Session | True | Experimental design. | `str \| None` |
+| protocol | null | — | — | Acquisition | True | Acquisition protocol. | `str \| None` |
+| keywords | [] | — | — | NWB Session | True | Session keywords. | `tuple[str, ...]` |
+| related_publications | [] | — | — | NWB Session | True | Publication references. | `tuple[str, ...]` |
+| notes | null | — | — | NWB Session | True | Session notes. | `str \| None` |
+| data_collection | null | — | — | NWB Session | True | Data collection methods. | `str \| None` |
+| surgery | null | — | — | NWB Session | True | Surgical procedures. | `str \| None` |
+| slices | null | — | — | NWB Session | True | Slice preparation. | `str \| None` |
+| stimulus_notes | null | — | — | NWB Session | True | Stimulus notes. | `str \| None` |
+| pharmacology | null | — | — | NWB Session | True | Pharmacology notes. | `str \| None` |
+| virus | null | — | — | NWB Session | True | Viral constructs. | `str \| None` |
+| device_name | null | — | — | NWB Device | True | Acquisition device. | `str \| None` |
+| device_description | null | — | — | NWB Device | True | Device description. | `str \| None` |
+| device_serial_number | null | — | — | NWB Device | True | Device serial number. | `str \| None` |
+| device_manufacturer | null | — | — | NWB Device | True | Device manufacturer. | `str \| None` |
+| device_model_name | null | — | — | NWB Device | True | Device model name. | `str \| None` |
+| device_model_number | null | — | — | NWB Device | True | Device model number. | `str \| None` |
+| device_model_description | null | — | — | NWB Device | True | Device model description. | `str \| None` |
+| electrode_slice | null | — | — | NWB Electrode | True | Reported slice description. | `str \| None` |
+| electrode_seal | null | — | — | NWB Electrode | True | Reported electrode seal. | `str \| None` |
+| electrode_filtering | null | — | — | NWB Electrode | True | Electrode filtering. | `str \| None` |
+| electrode_initial_access_resistance | null | — | — | NWB Electrode | True | Initial access resistance. | `str \| None` |
+| electrode_name | null | — | — | Acquisition | True | Recording electrode or channel. | `str \| None` |
+| electrode_description | null | — | — | NWB Electrode | True | Description of the electrode. | `str \| None` |
+| electrode_location | null | — | — | NWB Electrode | True | Reported electrode location. | `str \| None` |
+| electrode_resistance | null | — | — | NWB Electrode | True | Reported electrode resistance. | `str \| None` |
+| subject_description | null | — | — | NWB Subject | True | Subject description. | `str \| None` |
+| date_of_birth | null | — | — | NWB Subject | True | Subject birth date. | `pydantic.types.AwareDatetime \| None` |
+| weight | null | — | — | NWB Subject | True | Reported subject weight with units. | `str \| None` |
+| age_reference | null | — | — | NWB Subject | True | Reference event for subject age. | `str \| None` |
 
 ## SweepAcquisition
 

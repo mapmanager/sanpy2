@@ -1,7 +1,7 @@
 name: Build and publish documentation
 
+# Runs only when asked, so pushing source code never rebuilds the site.
 on:
-  push:
   workflow_dispatch:
 
 permissions:
