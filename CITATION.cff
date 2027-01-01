@@ -9,6 +9,7 @@ abstract: >-
 authors:
   - family-names: Cudmore
     given-names: Robert H.
+    orcid: https://orcid.org/0000-0002-0440-1704
 repository-code: https://github.com/mapmanager/sanpy2
 url: https://mapmanager.github.io/sanpy2/
 license: GPL-3.0-only
