@@ -10,6 +10,12 @@ from sanpy2.collection import SavedCollection
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/native_analysis/validate_001261.py"
 
 
+@pytest.fixture(autouse=True)
+def script_imports(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve sibling imports as when running the standalone script."""
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+
+
 def test_validation_round_trip(write_test_nwb, tmp_path: Path) -> None:
     """Count assets separately from groups and preserve an earlier export."""
     validate = run_path(str(SCRIPT))["validate"]
@@ -22,7 +28,10 @@ def test_validation_round_trip(write_test_nwb, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Expected 3 NWB files"):
         validate(source, target, 3)
     validate(source, target, 2)
-    pool = SavedCollection.open(target).get_pooled_tables()
+    saved = SavedCollection.open(target)
+    for row in saved.to_table().rows:
+        assert (saved.store(row.recording_id).path / "recording.nwb").is_file()
+    pool = saved.get_pooled_tables()
     assert len(pool.file) == 3 and len(pool.sweeps) == 4
     assert pool.fi_steps.delta_current_pa.eq(0).sum() == 1
     with pytest.raises(FileExistsError):

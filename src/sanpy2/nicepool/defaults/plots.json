@@ -1,0 +1,38 @@
+{
+  "shared": {
+    "preFilters": {},
+    "dataLevel": "source",
+    "aggregateStatistic": "mean",
+    "useAbsoluteValue": false,
+    "removeValuesThreshold": null,
+    "swarmJitterAmount": 0.35,
+    "swarmGroupOffset": 0.3,
+    "jitterSeed": 17,
+    "histogramBins": 50,
+    "showRaw": true,
+    "showMean": false,
+    "showErrorBars": false,
+    "errorBarType": "sem",
+    "pointSize": 7,
+    "showLegend": false,
+    "legendPosition": "bottom",
+    "showPlotlyToolbar": false,
+    "showHover": false,
+    "showAxes": true,
+    "showHorizontalGrid": true,
+    "showVerticalGrid": false,
+    "cvEpsilon": 0.01
+  },
+  "scatter": {
+    "colorColumn": "item_id",
+    "groupColumn": null
+  },
+  "swarm": {
+    "groupColumn": "item_id",
+    "colorColumn": "item_id"
+  },
+  "histogram": {
+    "groupColumn": null,
+    "colorColumn": null
+  }
+}

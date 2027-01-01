@@ -266,3 +266,17 @@ def test_preset_export(tmp_path: Path) -> None:
     assert _json(root / link["nicepool_presets_path"]) == live.presets
     assert live.presets[0]["name"] == "Custom"
     assert len(live.presets[0]["state"]["plots"]) == 4
+
+
+def test_independent_plot_templates() -> None:
+    """Keep plot types and hidden slots independent across exports."""
+    from sanpy2.nicepool.layouts import file_table_layout, get_default_layout
+
+    assert all(plot["plotType"] == "swarm" for plot in get_default_layout("fi")["plots"])
+    issues = get_default_layout("issues")
+    issues["plots"][0]["preFilters"]["owner"] = "test"
+    assert issues["plots"][1]["preFilters"] == {}
+    assert get_default_layout("issues")["plots"][0]["preFilters"] == {}
+    custom = file_table_layout(["a", "b", "c"])
+    assert custom["layout"] == "2x2"
+    assert [plot["yColumn"] for plot in custom["plots"]] == ["a", "b", "c", "a"]

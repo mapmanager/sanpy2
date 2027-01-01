@@ -38,21 +38,27 @@ uv run python scripts/inspect_dandiset.py "$remote" "$asset"
 uv run --locked python scripts/analyze_recording.py "$root/$asset"
 ```
 
-## Validate local 001261
+## Generate local 001261
 
-Run the [validation script](../scripts/native_analysis/validate_001261.py) from
-the repository root. It uses the native analyzer with all steps enabled and
-four batch workers. No GUI or IPFX installation is needed.
+From the repository root, run:
+
+```sh
+uv run --locked python scripts/native_analysis/generate_001261.py
+```
+
+This analyzes all 152 NWB sources under `~/data/nwb/001261-draft` with four
+workers. Open `tmp/native_analysis/001261-nwb/` in Viewer. Its `sanpy2.json`
+indexes the native collection. Each recording's Zarr store includes a
+`recording.nwb` for waveforms. SanPy2 stores the metadata, epochs, analysis
+and pooled results as usual. Move an existing output directory aside before
+rerunning. The script never overwrites an existing collection.
+
+For full readback validation, run this **instead** of the command above.
+It generates the same collection and then checks it.
 
 ```sh
 uv run --locked python scripts/native_analysis/validate_001261.py
 ```
-
-The script expects 152 NWB files under `~/data/nwb/001261-draft`. It counts
-source files separately from recording groups. The output is a standard
-collection with Zarr waveforms in `tmp/native_analysis/001261-zarr/`.
-Before rerunning, move the existing directory aside or change `EXPORT` in
-the script. This preserves any edited annotations and NicePool layouts.
 
 The first pass measures spikes, QC, seal-test and stimulus passive responses
 and FI. The second reopens every recording and selected run, verifies epoch

@@ -28,8 +28,8 @@ from sanpy2._storage import _csv_read, _csv_write, _write_schemas
 from sanpy2.analysis.epoch_inference import infer_epoch_roles
 from sanpy2.native_analysis.run import AnalysisRun
 from sanpy2.analysis.pooling import POOL_MODELS, PooledTables, item_key
-from sanpy2.nicepool.layouts import CollectionLayouts, Layout, DefaultLayout, layout_path, save_layout
-from sanpy2.nicepool.presets import Presets, default_presets, preset_path, read_presets, validate_presets, write_presets
+from sanpy2.nicepool.layouts import CollectionLayouts, Layout, DefaultLayout, default_presets, layout_path, save_layout
+from sanpy2.nicepool.presets import Presets, preset_path, read_presets, validate_presets, write_presets
 from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, BatchReportRow, CollectionIndex, WaveformBackend, _publish_index
 from sanpy2.native import NativeStore
 from sanpy2.loaders.abf import AbfLoader

@@ -1,44 +1,164 @@
 {
+  "file": {
+    "Default": {
+      "colorColumn": null,
+      "plots": [
+        ["scatter", "sweep_count", "spike_count"],
+        ["histogram", "spike_count"],
+        ["histogram", "sweep_count"],
+        ["scatter", "detection_success_count", "spike_count"]
+      ]
+    }
+  },
+  "sweeps": {
+    "Default": {
+      "plots": [
+        ["scatter", "sweep_id", "spike_count"]
+      ]
+    }
+  },
+  "epochs": {
+    "Default": {
+      "colorColumn": "role",
+      "plots": [
+        ["scatter", "start_s", "command_level_pa"],
+        ["scatter", "sweep_id", "command_level_pa"],
+        ["scatter", "sweep_id", "start_s"],
+        ["scatter", "sweep_id", "stop_s"]
+      ]
+    }
+  },
   "spikes": {
-    "Spike kinetics": {"axes": [
-      ["threshold_s", "upstroke_dvdt"], ["threshold_s", "downstroke_dvdt"],
-      ["threshold_s", "upstroke_downstroke_ratio"], ["threshold_s", "peak_mv"]
-    ]},
-    "Spike widths": {"axes": [
-      ["threshold_s", "hw10_s"], ["threshold_s", "hw20_s"],
-      ["threshold_s", "hw50_s"], ["threshold_s", "hw90_s"]
-    ]},
-    "Fast AHP": {"axes": [
-      ["threshold_s", "fast_ahp_mv"], ["threshold_s", "fast_ahp_amplitude_mv"],
-      ["threshold_s", "fast_ahp_latency_s"], ["threshold_s", "fast_ahp_hw50_s"]
-    ]},
-    "Firing dynamics": {"axes": [
-      ["threshold_s", "isi_s"], ["threshold_s", "instantaneous_frequency_hz"],
-      ["isi_s", "threshold_mv"], ["isi_s", "height_mv"]
-    ]},
-    "Spike feature relationships": {"axes": [
-      ["threshold_mv", "height_mv"], ["upstroke_dvdt", "downstroke_dvdt"],
-      ["hw50_s", "upstroke_dvdt"], ["height_mv", "fast_ahp_amplitude_mv"]
-    ]}
+    "Default": {
+      "plots": [
+        ["scatter", "threshold_s", "threshold_mv"],
+        ["scatter", "threshold_s", "height_mv"],
+        ["scatter", "threshold_s", "hw50_s"],
+        ["scatter", "threshold_mv", "upstroke_dvdt"]
+      ]
+    },
+    "Spike kinetics": {
+      "plots": [
+        ["scatter", "threshold_s", "upstroke_dvdt"],
+        ["scatter", "threshold_s", "downstroke_dvdt"],
+        ["scatter", "threshold_s", "upstroke_downstroke_ratio"],
+        ["scatter", "threshold_s", "peak_mv"]
+      ]
+    },
+    "Spike widths": {
+      "plots": [
+        ["scatter", "threshold_s", "hw10_s"],
+        ["scatter", "threshold_s", "hw20_s"],
+        ["scatter", "threshold_s", "hw50_s"],
+        ["scatter", "threshold_s", "hw90_s"]
+      ]
+    },
+    "Fast AHP": {
+      "plots": [
+        ["scatter", "threshold_s", "fast_ahp_mv"],
+        ["scatter", "threshold_s", "fast_ahp_amplitude_mv"],
+        ["scatter", "threshold_s", "fast_ahp_latency_s"],
+        ["scatter", "threshold_s", "fast_ahp_hw50_s"]
+      ]
+    },
+    "Firing dynamics": {
+      "plots": [
+        ["scatter", "threshold_s", "isi_s"],
+        ["scatter", "threshold_s", "instantaneous_frequency_hz"],
+        ["scatter", "isi_s", "threshold_mv"],
+        ["scatter", "isi_s", "height_mv"]
+      ]
+    },
+    "Spike feature relationships": {
+      "plots": [
+        ["scatter", "threshold_mv", "height_mv"],
+        ["scatter", "upstroke_dvdt", "downstroke_dvdt"],
+        ["scatter", "hw50_s", "upstroke_dvdt"],
+        ["scatter", "height_mv", "fast_ahp_amplitude_mv"]
+      ]
+    }
   },
   "passive": {
-    "Stimulus passive": {"preFilters": {"role": "stim"}, "axes": [
-      ["delta_current_pa", "delta_voltage_mv"], ["delta_current_pa", "input_resistance_mohm"],
-      ["delta_current_pa", "tau_s"], ["delta_current_pa", "steady_mv"]
-    ]},
-    "Sag": {"preFilters": {"role": "stim"}, "axes": [
-      ["delta_current_pa", "sag_mv"], ["delta_current_pa", "sag_ratio"],
-      ["delta_current_pa", "sag_latency_s"], ["delta_current_pa", "sag_min_mv"]
-    ]}
+    "Default": {
+      "preFilters": {"role": "seal_test"},
+      "plots": [
+        ["scatter", "baseline_mv", "input_resistance_mohm"],
+        ["scatter", "baseline_mv", "tau_s"],
+        ["scatter", "input_resistance_mohm", "tau_s"],
+        ["scatter", "tau_s", "tau_fit_rmse_mv"]
+      ]
+    },
+    "Stimulus passive": {
+      "preFilters": {"role": "stim"},
+      "plots": [
+        ["scatter", "delta_current_pa", "delta_voltage_mv"],
+        ["scatter", "delta_current_pa", "input_resistance_mohm"],
+        ["scatter", "delta_current_pa", "tau_s"],
+        ["scatter", "delta_current_pa", "steady_mv"]
+      ]
+    },
+    "Sag": {
+      "preFilters": {"role": "stim"},
+      "plots": [
+        ["scatter", "delta_current_pa", "sag_mv"],
+        ["scatter", "delta_current_pa", "sag_ratio"],
+        ["scatter", "delta_current_pa", "sag_latency_s"],
+        ["scatter", "delta_current_pa", "sag_min_mv"]
+      ]
+    }
   },
   "fi_steps": {
-    "Firing frequencies": {"axes": [
-      ["delta_current_pa", "first_frequency_hz"], ["delta_current_pa", "second_frequency_hz"],
-      ["delta_current_pa", "last_frequency_hz"], ["delta_current_pa", "mean_instantaneous_frequency_hz"]
-    ]},
-    "Interspike intervals": {"axes": [
-      ["delta_current_pa", "first_isi_s"], ["delta_current_pa", "second_isi_s"],
-      ["delta_current_pa", "last_isi_s"], ["delta_current_pa", "mean_isi_s"]
-    ]}
+    "Default": {
+      "plots": [
+        ["scatter", "delta_current_pa", "frequency_hz"],
+        ["scatter", "delta_current_pa", "first_spike_latency_s"],
+        ["scatter", "delta_current_pa", "first_last_frequency_ratio"],
+        ["scatter", "delta_current_pa", "first_second_frequency_ratio"]
+      ]
+    },
+    "Firing frequencies": {
+      "plots": [
+        ["scatter", "delta_current_pa", "first_frequency_hz"],
+        ["scatter", "delta_current_pa", "second_frequency_hz"],
+        ["scatter", "delta_current_pa", "last_frequency_hz"],
+        ["scatter", "delta_current_pa", "mean_instantaneous_frequency_hz"]
+      ]
+    },
+    "Interspike intervals": {
+      "plots": [
+        ["scatter", "delta_current_pa", "first_isi_s"],
+        ["scatter", "delta_current_pa", "second_isi_s"],
+        ["scatter", "delta_current_pa", "last_isi_s"],
+        ["scatter", "delta_current_pa", "mean_isi_s"]
+      ]
+    }
+  },
+  "fi": {
+    "Default": {
+      "plots": [
+        ["swarm", "sweep_count", "observed_rheobase_pa"],
+        ["swarm", "sweep_count", "fi_slope_hz_per_pa"],
+        ["swarm", "sweep_count", "max_frequency_hz"],
+        ["swarm", "sweep_count", "fi_r_squared"]
+      ]
+    }
+  },
+  "qc": {
+    "Default": {
+      "plots": [
+        ["scatter", "sweep_id", "pre_rms_mv"],
+        ["scatter", "sweep_id", "post_rms_mv"],
+        ["scatter", "sweep_id", "delta_vm_mv"],
+        ["scatter", "sweep_id", "delta_rms_mv"]
+      ]
+    }
+  },
+  "issues": {
+    "Default": {
+      "groupColumn": "owner",
+      "plots": [
+        ["swarm", "sweep_id", "sweep_id"]
+      ]
+    }
   }
 }

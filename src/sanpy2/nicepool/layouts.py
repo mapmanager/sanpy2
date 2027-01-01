@@ -4,91 +4,51 @@ import json
 from collections.abc import Iterable
 from copy import deepcopy
 from importlib.resources import files
-from itertools import cycle
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 Layout = dict[str, Any]
-_DEFAULTS = files(__package__).joinpath("defaults")
-_NAMES = {p.name[:-5] for p in _DEFAULTS.iterdir() if p.name.endswith(".json")}
-
-
-# Reuse the scatter workspace styling for native measurements.
-_AXES = {
-    "sweeps": [("sweep_id", "spike_count")],
-    "passive": [("baseline_mv", "input_resistance_mohm"), ("baseline_mv", "tau_s"),
-                ("input_resistance_mohm", "tau_s"), ("tau_s", "tau_fit_rmse_mv")],
-    "qc": [("sweep_id", y) for y in ("pre_rms_mv", "post_rms_mv", "delta_vm_mv", "delta_rms_mv")],
-    "fi_steps": [("delta_current_pa", y) for y in ("frequency_hz", "first_spike_latency_s",
-                                                   "first_last_frequency_ratio", "first_second_frequency_ratio")],
-    "fi": [("sweep_count", y) for y in ("observed_rheobase_pa", "fi_slope_hz_per_pa",
-                                        "max_frequency_hz", "fi_r_squared")],
-    "issues": [("sweep_id", "sweep_id")],
-}
+_PACKAGE = files(__package__)
+_STYLES = json.loads(_PACKAGE.joinpath("defaults/plots.json").read_bytes())
+_DEFINITIONS = json.loads(_PACKAGE.joinpath("presets.json").read_bytes())
 
 
 def layout_path(name: str) -> str:
-    """Return a collection-relative path for a known pool."""
-    if name not in _NAMES and name not in _AXES:
+    """Resolve a collection-relative path for a built-in table."""
+    if name not in _DEFINITIONS:
         raise ValueError(f"Unknown NicePool table: {name}")
     return f"sanpy2/nicepool/{name}.json"
 
 
+def _workspace(plots: list[list[str]], **options: Any) -> Layout:
+    """Expand plot types and axes into four independent NicePool slots."""
+    layout = {1: "1x1", 2: "1x2", 3: "2x2", 4: "2x2"}[len(plots)]
+    slots = []
+    for kind, x, *ys in plots:
+        # Histograms use only X, but NicePool validates both columns.
+        slots.append({**_STYLES["shared"], **_STYLES[kind], **options,
+                      "plotType": kind, "xColumn": x, "yColumn": ys[0] if ys else x})
+    return {"schemaVersion": 1, "layout": layout, "activePlotIndex": 0,
+            "plots": [deepcopy(slots[i % len(slots)]) for i in range(4)]}
+
+
 def get_default_layout(name: str) -> Layout:
-    """Return an independent, editable NicePool workspace for one pool.
-
-    Args:
-        name: Pooled table name.
-
-    Returns:
-        Complete JSON-compatible state before protocol-specific fallbacks.
-    """
+    """Return an independent initial workspace before data-specific adjustments."""
     layout_path(name)
-    axes = _AXES.get(name)
-    template = name
-    if axes:
-        template = "file" if name in ("fi", "issues") else "spikes"
-    state = json.loads(_DEFAULTS.joinpath(f"{template}.json").read_bytes())
-    for plot in state["plots"]:
-        plot["showHover"] = False
-        plot["showLegend"] = False
-    if name == "file":
-        for plot, (kind, x, y) in zip(state["plots"], (
-            ("scatter", "sweep_count", "spike_count"),
-            ("histogram", "spike_count", "spike_count"),
-            ("histogram", "sweep_count", "sweep_count"),
-            ("scatter", "detection_success_count", "spike_count"),
-        ), strict=True):
-            plot.update(plotType=kind, xColumn=x, yColumn=y, groupColumn=None, colorColumn=None)
-    if axes:
-        # NicePool validates four slots even when the layout shows only one.
-        state["layout"] = {1: "1x1", 2: "1x2", 4: "2x2"}[len(axes)]
-        for plot, (x, y) in zip(state["plots"], cycle(axes)):
-            plot.update(xColumn=x, yColumn=y)
-            if name == "issues":
-                plot["groupColumn"] = "owner"
-            if name == "passive":
-                plot["preFilters"] = {"role": "seal_test"}
-    return state
+    return _workspace(**_DEFINITIONS[name]["Default"])
+
+
+def default_presets(name: str) -> dict[str, Layout]:
+    """Return additional independent workspaces in menu order."""
+    return {title: _workspace(**spec) for title, spec in _DEFINITIONS.get(name, {}).items()
+            if title != "Default"}
 
 
 def file_table_layout(columns: list[str]) -> Layout:
-    """Plot the first four numeric columns of a table added by a script.
-
-    Args:
-        columns: Numeric columns in table order. Without any, plot sweep_count.
-
-    Returns:
-        Complete JSON-compatible state in the style of the FI table.
-    """
-    state = get_default_layout("fi")
-    shown = columns[:4] or ["sweep_count"]
-    state["layout"] = {1: "1x1", 2: "1x2"}.get(len(shown), "2x2")
-    for plot, column in zip(state["plots"], cycle(shown)):
-        plot["yColumn"] = column
-    return state
+    """Show up to four numeric script columns grouped by recording."""
+    return _workspace([["swarm", "sweep_count", y] for y in columns[:4] or ["sweep_count"]])
 
 
 def validate_layout(layout: Layout) -> None:

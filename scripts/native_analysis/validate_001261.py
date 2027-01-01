@@ -5,16 +5,12 @@ from time import perf_counter
 
 import pandas as pd
 
-from sanpy2.analysis.batch import BatchResults, CollectionAnalyzer
+from generate_001261 import EXPECTED_FILES, EXPORT, SOURCE, generate
+from sanpy2.analysis.batch import BatchResults
 from sanpy2.analysis.pooling import POOL_MODELS, PooledTables
 from sanpy2.collection import RecordingCollection, SavedCollection
 from sanpy2.native_analysis.run import AnalysisRun
-from sanpy2.native_analysis.settings import AnalysisSettings
 from sanpy2.recording import Recording
-
-SOURCE = Path.home() / "data/nwb/001261-draft"
-EXPORT = Path(__file__).resolve().parents[2] / "tmp/native_analysis/001261-zarr"
-EXPECTED_FILES = 152
 
 
 def _check_epochs(recording: Recording, run: AnalysisRun) -> None:
@@ -96,20 +92,8 @@ def validate(source: Path, target: Path, expected_files: int, *, workers: int = 
         AssertionError: Saved tables differ from runtime results.
     """
     catalog = RecordingCollection.from_local_dandiset(source)
-    if len(catalog.entries) != expected_files or not catalog.entries:
-        raise ValueError(f"Expected {expected_files} NWB files, found {len(catalog.entries)}")
     start = perf_counter()
-    jobs = CollectionAnalyzer().analyze(
-        catalog, settings=AnalysisSettings.all_steps(), output_dir=target,
-        waveform_backend="zarr", workers=workers,
-    )
-    items = []
-    for item in jobs:
-        items.append(item)
-        if item.error:
-            print(item.entry, item.error)
-        if len(items) % 10 == 0:
-            print(f"{len(items)} attempts in {perf_counter() - start:.1f} s", flush=True)
+    items = list(generate(catalog, target, expected_files, workers=workers))
     print(f"Analysis and export: {perf_counter() - start:.1f} s")
     batch = BatchResults(items)
     saved = SavedCollection.open(target)

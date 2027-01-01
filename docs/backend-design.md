@@ -589,7 +589,9 @@ and require no changes to saved scientific results.
 
 ### Runner-controlled NicePool layouts
 
-Native plots reuse packaged NicePool styling with axes from native columns. Each runtime
+Native plots use shared and plot-type styles in `nicepool/defaults/plots.json`.
+The initial layout and named presets use the same definitions in `nicepool/presets.json`.
+Each plot specifies its type and axes independently of other tables. Each runtime
 collection accepts overrides before export. During initial pooling, the writer
 chooses alternate axes for unavailable measurements in default panels while
 streaming the rows. An explicit runner layout always wins. Once written,
@@ -622,6 +624,14 @@ specific built-in initial layouts too, pass
 `replace_layouts=("file", "spikes", "passive")`. This explicitly overwrites
 those layouts, including any customizations. The operation never opens
 waveforms or rewrites measurements.
+
+## Routine collection generation
+
+The standard 001261 workflow uses the batch API default, one NWB file per
+recording for waveforms within the native Zarr collection. Zarr waveform
+arrays remain an explicit option. Routine generation streams the results
+without retaining a second copy for validation. The readback script reuses
+the same generator when a full comparison is needed.
 
 ## Versioning and dependencies
 

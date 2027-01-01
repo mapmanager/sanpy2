@@ -12,8 +12,8 @@ from sanpy2.native_analysis.run import AnalysisRun
 from sanpy2._storage import _csv_write, _write_schemas
 from sanpy2.analysis.pooling import Fragment, POOL_MODELS
 from sanpy2.discovery import BatchReportRow, CollectionIndex, TableLink, WaveformBackend, _publish_index
-from sanpy2.nicepool.layouts import DefaultLayout, Layout, layout_path, save_layout
-from sanpy2.nicepool.presets import Presets, default_presets, preset_path, write_presets
+from sanpy2.nicepool.layouts import DefaultLayout, Layout, default_presets, layout_path, save_layout
+from sanpy2.nicepool.presets import Presets, preset_path, write_presets
 from sanpy2.native import NativeStore
 from sanpy2.recording import Recording, SavedRecordingRow
 
