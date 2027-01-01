@@ -18,6 +18,18 @@
 | [Sweep QC](native_analysis/qc_analysis.ipynb) | Inspect pre- and post-stimulus voltage windows, noise and drift. |
 | [FI analysis](native_analysis/fi_analysis.ipynb) | Review firing rates, adaptation and the fitted FI curve. |
 
+## Set up Jupyter
+
+```sh
+uv sync --locked --extra gui
+uv run --no-sync python -m ipykernel install --sys-prefix --name sanpy2 --display-name "Python (SanPy2)"
+```
+
+Register the kernel once per virtual environment. Restart JupyterLab after
+registration. If prompted, choose **Python (SanPy2)** under **Kernel → Change
+Kernel**. Check `import sys; print(sys.executable)` for the project’s
+`.venv/bin/python` or `.venv/bin/python3`.
+
 ## Launch from the command line
 
 Run from the SanPy2 repository root. Only the comparison notebook requires the additional `--extra ipfx` flag.

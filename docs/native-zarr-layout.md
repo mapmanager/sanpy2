@@ -214,6 +214,14 @@ SanPy2 validates using its installed models, exact CSV headers and link checks.
 Document each change in stored meaning or fields here and test the version
 gate. Do not substitute current software identity for missing history.
 
+Native result schema 15 saves the onset epoch’s `epoch_id` and `epoch_role`
+on each spike. It separates sweep `detection_status`, recording
+`detection_coverage` and job `batch_status`. Regenerate
+older results in fresh stores. NativeStore can still load the waveforms from
+layout 2 recordings independently of the saved analysis. Rebuild collections
+whose recording summaries still contain rheobase and FI slope. Both measurements
+belong in the pooled `fi` table.
+
 ## Editing annotations
 
 `store.update_metadata(condition="baseline", animal_id="007")` validates
