@@ -37,6 +37,9 @@ coverage/
 *.zarr
 *.zarr.zip
 *.abf
+# Small recordings used by the tests and example notebooks
+!/tests/data/abf/*.abf
+!/tests/data/nwb/*.nwb
 
 # Local project instructions and historical design notes
 /AGENTS.md
