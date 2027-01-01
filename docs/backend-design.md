@@ -613,6 +613,14 @@ chooses alternate axes for unavailable measurements in default panels while
 streaming the rows. An explicit runner layout always wins. Once written,
 layouts survive table refreshes. Browser interactions remain session-local.
 
+The writer also looks for metadata that separates the rows into at least two
+groups, trying cell type, genotype, condition, treatment, species, then sex.
+`fi` shows means for the first such group and `spikes` uses it for color. `file`
+gives each of its three spike-count plots the next group. Without one, plots
+separate recordings. `spikes` shows no means because spikes from one recording
+are not independent. Its default plots avoid height and fast AHP amplitude against
+threshold, since both are calculated from it.
+
 `POOL_MODELS` defines menu order for native exports and live sessions, starting
 with file. Each table has an initial layout (Default) and optional named
 workspaces. Python expands the axes and filters in `nicepool/presets.json`

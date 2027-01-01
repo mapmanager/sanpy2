@@ -706,7 +706,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             link = tables[key]
             if name in replace_layouts:
                 default = DefaultLayout(name)
-                if name in ("epochs", "passive"):
+                if name in ("file", "epochs", "spikes", "passive", "fi"):
                     for row in _csv_read(self._csv_path(self._root, link.path), POOL_MODELS[name]):
                         default.observe(row.model_dump())
                 save_layout(self._root, layout_path(name), default.resolve())

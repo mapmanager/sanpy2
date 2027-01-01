@@ -405,7 +405,7 @@ def test_visual_refresh(saved: SavedCollection) -> None:
     csvs = {p: p.read_bytes() for p in root.rglob("*.csv")}
     saved.refresh_nicepool_defaults()
     assert saved.get_nicepool_layout("spikes") == layout
-    assert len(saved.get_nicepool_presets("spikes")) == 5
+    assert len(saved.get_nicepool_presets("spikes")) == 6
     names = [key[7:] for key in _index(saved)["tables"] if key.startswith("pooled_")]
     assert names == [*POOL_MODELS, "example"]
     saved.refresh_nicepool_defaults(replace_layouts=("file", "spikes", "passive"))

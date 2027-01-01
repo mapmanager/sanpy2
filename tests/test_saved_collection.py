@@ -122,6 +122,53 @@ def test_passive_default_filter() -> None:
         assert all(plot["preFilters"] == expected for plot in layout.resolve()["plots"])
 
 
+@pytest.mark.parametrize("name", ["fi", "file", "spikes"])
+def test_default_groups(name: str) -> None:
+    """Group by metadata that separates the rows, skipping blank and constant columns."""
+    from sanpy2.nicepool.layouts import DefaultLayout, get_default_layout
+
+    layout = DefaultLayout(name)
+    for species, sex in (("mouse", "F"), ("macaque", "M"), (None, "M")):
+        layout.observe({"cell_type": None, "genotype": "", "condition": "same", "species": species, "sex": sex})
+    plots = layout.resolve()["plots"]
+    colors = [plot["colorColumn"] for plot in plots]
+    means = [plot["showMean"] for plot in plots]
+    if name == "file":
+        # A plot without its own group keeps separating recordings.
+        assert colors == ["species", "sex", "item_id", None]
+        assert means == [True, True, False, False]
+    else:
+        assert colors == ["species"] * 4
+        assert means == [name == "fi"] * 4
+        assert all(plot["showLegend"] == (name == "spikes") for plot in plots)
+    if name != "spikes":
+        assert [plot["groupColumn"] for plot in plots] == colors
+
+    layout = DefaultLayout(name)
+    layout.observe({"cell_type": "only"})
+    assert layout.resolve() == get_default_layout(name)
+
+
+def test_reset_groups(tmp_path: Path) -> None:
+    """Resetting a saved layout finds the same groups as the original export."""
+    for name in ("a", "b"):
+        writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
+    catalog = RecordingCollection.from_folder(tmp_path)
+    catalog.update_metadata("R000001", cell_type="Ch+")
+    catalog.update_metadata("R000002", cell_type="Ch-")
+    root = tmp_path / "batch"
+    assert all(item.error is None for item in CollectionAnalyzer().analyze(
+        catalog, output_dir=root, waveform_backend="zarr"))
+    saved = SavedCollection.open(root)
+    layouts = {name: saved.get_nicepool_layout(name) for name in ("file", "fi", "epochs")}
+    assert layouts["file"]["plots"][0]["groupColumn"] == "cell_type"
+    assert layouts["epochs"]["layout"] == "1x2"
+    for name in layouts:
+        saved.update_nicepool_layout(name, saved.get_nicepool_layout("sweeps"))
+    saved.refresh_nicepool_defaults(replace_layouts=tuple(layouts))
+    assert {name: saved.get_nicepool_layout(name) for name in layouts} == layouts
+
+
 def test_clear_analysis(tmp_path: Path) -> None:
     """Delete one recording's results, then the last, and analyze again."""
     for name in ("a", "b"):
@@ -239,14 +286,14 @@ def test_default_workspaces() -> None:
     for name, model in POOL_MODELS.items():
         initial = catalog.get_nicepool_layout(name)
         presets = catalog.get_nicepool_presets(name)
-        assert len(presets) == {"spikes": 5, "passive": 2, "fi_steps": 2}.get(name, 0)
+        assert len(presets) == {"spikes": 6, "passive": 2, "fi_steps": 2}.get(name, 0)
         for state in [initial, *presets.values()]:
             assert layout_columns(state) <= model.model_fields.keys()
             assert all(not p["showLegend"] for p in state["plots"])
             if name == "spikes":
                 assert "spike_id" not in layout_columns(state)
     assert [p["plotType"] for p in catalog.get_nicepool_layout("file")["plots"]] == [
-        "scatter", "histogram", "histogram", "scatter"]
+        "swarm", "swarm", "swarm", "histogram"]
 
 
 def test_preset_export(tmp_path: Path) -> None:

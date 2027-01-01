@@ -1,12 +1,11 @@
 {
   "file": {
     "Default": {
-      "colorColumn": null,
       "plots": [
-        ["scatter", "sweep_count", "spike_count"],
-        ["histogram", "spike_count"],
-        ["histogram", "sweep_count"],
-        ["scatter", "detection_success_count", "spike_count"]
+        ["swarm", "sweep_count", "spike_count"],
+        ["swarm", "sweep_count", "spike_count"],
+        ["swarm", "sweep_count", "spike_count"],
+        ["histogram", "spike_count"]
       ]
     }
   },
@@ -21,15 +20,21 @@
     "Default": {
       "colorColumn": "role",
       "plots": [
-        ["scatter", "start_s", "command_level_pa"],
         ["scatter", "sweep_id", "command_level_pa"],
-        ["scatter", "sweep_id", "start_s"],
-        ["scatter", "sweep_id", "stop_s"]
+        ["scatter", "start_s", "command_level_pa"]
       ]
     }
   },
   "spikes": {
     "Default": {
+      "plots": [
+        ["scatter", "threshold_mv", "peak_mv"],
+        ["scatter", "threshold_mv", "hw50_s"],
+        ["scatter", "threshold_mv", "fast_ahp_mv"],
+        ["scatter", "downstroke_dvdt", "upstroke_dvdt"]
+      ]
+    },
+    "Over time": {
       "plots": [
         ["scatter", "threshold_s", "threshold_mv"],
         ["scatter", "threshold_s", "height_mv"],

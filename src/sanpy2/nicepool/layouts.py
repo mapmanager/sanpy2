@@ -161,13 +161,25 @@ _ALTERNATES = {
     ("sweep_id", "command_level_pa"): ("sweep_id", "epoch_id"),
 }
 
+# Metadata that can separate recordings, in order of preference.
+_GROUPS = ("cell_type", "genotype", "condition", "treatment", "species", "sex")
+
 
 class DefaultLayout:
-    """Resolve optional axes while streaming rows, without a second CSV pass."""
+    """Resolve optional axes and groups while streaming rows, without a second CSV pass.
+
+    Plots of fi and spikes share the first metadata column that separates the
+    rows into at least two groups. Each file plot takes the next such column.
+    Without one, plots keep separating individual recordings.
+    """
 
     def __init__(self, name: str) -> None:
         self.state = get_default_layout(name)
+        self.name = name
         self.filter_seal = name == "passive"
+        self.ungrouped: dict[str, set[Any]] = (
+            {column: set() for column in _GROUPS} if name in ("file", "fi", "spikes") else {})
+        self.groups: set[str] = set()
         self.pending = []
         for plot in self.state["plots"]:
             x = plot["xColumn"] if plot["plotType"] == "scatter" else None
@@ -177,7 +189,14 @@ class DefaultLayout:
                 self.pending.append((plot, x, y, alternate))
 
     def observe(self, row: dict[str, Any]) -> None:
-        """Keep the preferred axes whenever at least one row can be plotted."""
+        """Note which groups occur and which preferred axes can be plotted."""
+        for column, seen in list(self.ungrouped.items()):
+            value = row.get(column)
+            if value not in (None, ""):
+                seen.add(value)
+            if len(seen) > 1:
+                self.groups.add(column)
+                del self.ungrouped[column]
         if self.filter_seal and row["role"] == "seal_test":
             self.filter_seal = False
         if self.pending:
@@ -185,7 +204,8 @@ class DefaultLayout:
                 row.get(k) is not None and isfinite(row[k]) for k in item[1:3] if k)]
 
     def resolve(self) -> Layout:
-        """Apply fallbacks only to panels lacking measurements."""
+        """Apply groups found in the rows and fallbacks for panels lacking measurements."""
+        self._apply_groups()
         if self.filter_seal:
             for plot in self.state["plots"]:
                 plot["preFilters"] = {}
@@ -194,3 +214,17 @@ class DefaultLayout:
                 plot["xColumn"] = x
             plot["yColumn"] = y
         return self.state
+
+    def _apply_groups(self) -> None:
+        """Separate swarms with means, or color and label scattered spikes."""
+        groups = [column for column in _GROUPS if column in self.groups]
+        plots = [plot for plot in self.state["plots"] if plot["plotType"] != "histogram"]
+        for index, plot in enumerate(plots if groups else []):
+            if self.name == "file" and index >= len(groups):
+                break
+            column = groups[index if self.name == "file" else 0]
+            if plot["plotType"] == "swarm":
+                plot.update(groupColumn=column, colorColumn=column, showMean=True)
+            else:
+                # Spikes are not independent, so their mean would favor active recordings.
+                plot.update(colorColumn=column, showLegend=True, legendPosition="top")
