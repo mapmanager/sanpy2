@@ -24,7 +24,7 @@ import yaml
 
 from sanpy2._collection_writer import collection_row, publish_collection, save_group, write_pools, write_visibility
 from sanpy2._file_tables import file_table_model, is_file_table, refresh_file_tables, write_file_table
-from sanpy2._storage import _csv_read, _csv_write, _write_schemas
+from sanpy2._storage import _csv_read, _csv_write, _write_schemas, compress_pool
 from sanpy2.analysis.epoch_inference import infer_epoch_roles
 from sanpy2.native_analysis.run import AnalysisRun
 from sanpy2.analysis.pooling import POOL_MODELS, PooledTables, item_key
@@ -686,7 +686,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             (self._root / preset_path(name)).unlink(missing_ok=True)
 
     def refresh_nicepool_defaults(self, *, replace_layouts: tuple[str, ...] = ()) -> None:
-        """Install missing presets and restore built-in table order without analysis.
+        """Install missing presets and compressed copies, and restore table order without analysis.
 
         Args:
             replace_layouts: Explicit built-in initial layouts to reset. Existing
@@ -718,6 +718,10 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
                     link = link.model_copy(update={"nicepool_presets_path": path})
             ordered[key] = link
         ordered.update({key: value for key, value in tables.items() if key not in ordered})
+        for key in ordered:
+            if key.startswith("pooled_"):
+                ordered[key] = ordered[key].model_copy(update={
+                    "gzip_path": compress_pool(self._root, key.removeprefix("pooled_"))})
         _write_schemas(self._root / "sanpy2/schemas", {"collection_index": CollectionIndex}, overwrite=True)
         _publish_index(self._root, index.model_copy(update={"tables": ordered}))
 
@@ -889,3 +893,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         self._rows = updated
         for name in previous - index.tables.keys():
             (self._root / f"sanpy2/pooled/{name.removeprefix('pooled_')}.csv").unlink(missing_ok=True)
+        linked = {link.gzip_path for link in index.tables.values()}
+        for path in (self._root / "sanpy2/pooled").glob("*.csv.gz"):
+            if path.relative_to(self._root).as_posix() not in linked:
+                path.unlink()

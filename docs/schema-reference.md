@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2027-01-01 03:57:31 UTC.
+Generated from the Pydantic models on 2027-01-01 05:46:58 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `dfd6169502a462de8f58edd3001fbb07d2918db0` (working tree has changes).
+Git source `9068409dc984af9da0c8b7354d9f257f667e6280` (working tree has changes).
 
 ## Field metadata
 
@@ -909,9 +909,13 @@ Report one attempted group or a source failure, including unsuccessful jobs.
 
 Relative links to a CSV, its row schema and optional NicePool workspace.
 
+Large pooled tables also have a gzip copy of the same CSV for faster
+downloads. The CSV is always present and remains authoritative.
+
 | Field | Default | Units | Axis label | Category | Visible by default | Description | Type |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | path | Required | — | — | — | — | — | `str` |
+| gzip_path | null | — | — | — | — | — | `str \| None` |
 | schema_path | Required | — | — | — | — | — | `str` |
 | nicepool_state_path | null | — | — | — | — | — | `str \| None` |
 | nicepool_presets_path | null | — | — | — | — | — | `str \| None` |

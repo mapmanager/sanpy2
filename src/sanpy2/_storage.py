@@ -1,9 +1,14 @@
 """Shared CSV encoding and schema snapshots for SanPy2 exports."""
 
 import csv
+import gzip
 import json
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+COMPRESS_BYTES = 1_000_000
+"""Smallest pooled CSV worth a compressed copy. Smaller files already load quickly."""
 
 
 def _csv_write(path: Path, model, rows) -> None:
@@ -52,3 +57,29 @@ def _write_schemas(schemas: Path, models: dict[str, type], *, overwrite: bool = 
             staged = Path(tmp) / f"{name}.json"
             staged.write_text(json.dumps(model.model_json_schema(), indent=2, allow_nan=False), encoding="utf-8")
             staged.replace(schemas / staged.name)
+
+
+def compress_pool(root: Path, name: str) -> str | None:
+    """Write a gzip copy beside a large pooled CSV, for faster downloads.
+
+    The same CSV always gives the same bytes, so an unchanged table needs no
+    new upload.
+
+    Args:
+        root: Collection directory.
+        name: Table name without the pooled_ prefix.
+
+    Returns:
+        Path of the copy relative to the collection, or None for a small table.
+    """
+    source = root / f"sanpy2/pooled/{name}.csv"
+    if source.stat().st_size < COMPRESS_BYTES:
+        return None
+    target = source.with_name(f"{name}.csv.gz")
+    with TemporaryDirectory(dir=source.parent) as tmp:
+        staged = Path(tmp) / target.name
+        with source.open("rb") as stream, staged.open("wb") as raw:
+            with gzip.GzipFile(filename="", mode="wb", compresslevel=6, fileobj=raw, mtime=0) as copy:
+                shutil.copyfileobj(stream, copy)
+        staged.replace(target)
+    return target.relative_to(root).as_posix()

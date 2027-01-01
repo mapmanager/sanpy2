@@ -38,9 +38,14 @@ class BatchReportRow(Model):
 
 
 class TableLink(Model):
-    """Relative links to a CSV, its row schema and optional NicePool workspace."""
+    """Relative links to a CSV, its row schema and optional NicePool workspace.
+
+    Large pooled tables also have a gzip copy of the same CSV for faster
+    downloads. The CSV is always present and remains authoritative.
+    """
 
     path: str
+    gzip_path: str | None = None
     schema_path: str
     nicepool_state_path: str | None = None
     nicepool_presets_path: str | None = None

@@ -235,6 +235,12 @@ Rows include current experimental annotations for direct plotting, with
 `item_id` for cross-table selection and `row_id` unique inside each pool.
 Empty tables retain headers. A recording-only save omits these links.
 
+A pooled CSV of 1 MB or more also has a gzip copy, linked by the optional
+`gzip_path`, for example `sanpy2/pooled/spikes.csv.gz`. It holds the same bytes
+as the CSV, which is always present and authoritative. Readers may use either
+and must fall back to the CSV. Call `saved.refresh_nicepool_defaults()` to add
+the copies to an older collection without opening recordings.
+
 The duplication is intentional. Thin clients can read one table without
 requesting individual recording stores. Stored runs and recording metadata
 remain authoritative. Refresh rebuilds enriched CSVs without reading signals.

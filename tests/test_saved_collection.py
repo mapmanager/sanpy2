@@ -169,6 +169,46 @@ def test_reset_groups(tmp_path: Path) -> None:
     assert {name: saved.get_nicepool_layout(name) for name in layouts} == layouts
 
 
+def test_compressed_copies(tmp_path: Path, monkeypatch) -> None:
+    """Keep gzip copies of large tables identical, repeatable and removed when unused."""
+    import gzip
+
+    from sanpy2 import _storage
+
+    writeABF1(np.zeros((2, 1600)), str(tmp_path / "a.abf"), 10_000, units="mV")
+    root = tmp_path / "batch"
+    item, = CollectionAnalyzer().analyze(RecordingCollection.from_folder(tmp_path), output_dir=root,
+                                         waveform_backend="zarr")
+    assert item.error is None
+    pooled = root / "sanpy2/pooled"
+    saved = SavedCollection.open(root)
+    assert not list(pooled.glob("*.gz"))
+
+    def links() -> dict[str, str]:
+        tables = _json(root / "sanpy2.json")["tables"]
+        return {name: link["gzip_path"] for name, link in tables.items() if link["gzip_path"]}
+
+    def check() -> None:
+        assert links() == {f"pooled_{name}": f"sanpy2/pooled/{name}.csv.gz" for name in POOL_MODELS}
+        for path in links().values():
+            assert gzip.decompress((root / path).read_bytes()) == (root / path.removesuffix(".gz")).read_bytes()
+
+    # Add copies to an existing collection, then keep them current after an edit.
+    monkeypatch.setattr(_storage, "COMPRESS_BYTES", 1)
+    saved.refresh_nicepool_defaults()
+    check()
+    before = {path.name: path.read_bytes() for path in pooled.glob("*.gz")}
+    saved.refresh()
+    assert {path.name: path.read_bytes() for path in pooled.glob("*.gz")} == before
+    saved.update_metadata(next(iter(saved._rows)), animal_id="changed")
+    check()
+    assert (pooled / "file.csv.gz").read_bytes() != before["file.csv.gz"]
+
+    monkeypatch.setattr(_storage, "COMPRESS_BYTES", 10**9)
+    saved.refresh()
+    assert not links() and not list(pooled.glob("*.gz"))
+
+
 def test_clear_analysis(tmp_path: Path) -> None:
     """Delete one recording's results, then the last, and analyze again."""
     for name in ("a", "b"):

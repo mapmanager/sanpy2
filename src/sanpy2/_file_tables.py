@@ -18,7 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from sanpy2._storage import _write_schemas
+from sanpy2._storage import _write_schemas, compress_pool
 from sanpy2.analysis.pooling import _SUMMARY_FIELDS, POOL_MODELS, PoolIdentity, _model
 from sanpy2.discovery import TableLink
 from sanpy2.nicepool.layouts import file_table_layout, layout_columns, save_layout
@@ -129,6 +129,7 @@ def write_file_table(root: Path, name: str, model: type[Model], values: Mapping[
     _write_schemas(root / "sanpy2/schemas", {f"pooled_{name}": joined}, overwrite=True)
     _write_records(root / link.path, list(joined.model_fields),
                    [result.model_dump(mode="json") for result in results])
+    link = link.model_copy(update={"gzip_path": compress_pool(root, name)})
     layout = root / link.nicepool_state_path
     missing = layout_columns(json.loads(layout.read_bytes())) - joined.model_fields.keys() if layout.exists() else set()
     if missing:
@@ -166,6 +167,8 @@ def refresh_file_tables(root: Path, rows: Iterable[SavedRecordingRow], tables: d
                        if current[record["recording_id"]].run_id == record["run_id"]]
         if records:
             _write_records(path, columns, records)
+            key = f"pooled_{name}"
+            tables[key] = tables[key].model_copy(update={"gzip_path": compress_pool(root, name)})
         else:
             del tables[f"pooled_{name}"]
 

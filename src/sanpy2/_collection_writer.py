@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from sanpy2.native_analysis.run import AnalysisRun
-from sanpy2._storage import _csv_write, _write_schemas
+from sanpy2._storage import _csv_write, _write_schemas, compress_pool
 from sanpy2.analysis.pooling import Fragment, POOL_MODELS
 from sanpy2.discovery import BatchReportRow, CollectionIndex, TableLink, WaveformBackend, _publish_index
 from sanpy2.nicepool.layouts import DefaultLayout, Layout, default_presets, layout_path, save_layout
@@ -115,6 +115,9 @@ def write_pools(root: Path, rows: list[SavedRecordingRow], tables: dict[str, Tab
             save_layout(root, layout_path(name), default.resolve())
         for path in Path(tmp).iterdir():
             path.replace(folder / path.name)
+    for name in POOL_MODELS:
+        key = f"pooled_{name}"
+        tables[key] = tables[key].model_copy(update={"gzip_path": compress_pool(root, name)})
 
 
 def write_visibility(root: Path, visibility: dict[str, bool]) -> None:
