@@ -238,8 +238,8 @@ step_figure = plot_fi_step(recording, run, sweep_id=14)
 refit = session.analyze_fi(FiSettings(current_range_pa=(20, 100)))
 ```
 
-The [notebook](../examples/notebooks/native_analysis/fi_analysis.ipynb) and
-[script](../scripts/native_analysis/inspect_fi.py) use CG562. Matplotlib
+The [notebook](../examples/notebooks/native_analysis/fi_analysis.ipynb) uses an
+included recording and the [script](../scripts/native_analysis/inspect_fi.py) uses CG562. Matplotlib
 exposes the same plot functions. The browser highlights the selected
 stimulus and supports summaries by sweep or current.
 

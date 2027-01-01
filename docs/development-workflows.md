@@ -560,25 +560,7 @@ single and stacked views. Counts always cover the full sweep.
 
 ## Build the documentation site
 
-The site uses Material for MkDocs, set up in `mkdocs.yml`. Its home page is
-`README.md`. Every example notebook runs during the build, and a failing one
-stops it. While writing, preview it at <http://127.0.0.1:8000>:
-
-```sh
-NOTEBOOK_CACHE=true uv run --locked --extra gui --extra ipfx --group docs mkdocs serve
-```
-
-`NOTEBOOK_CACHE=true` reruns only the notebooks you edit. It does not notice
-changes to SanPy2, so leave it out for the final build, which takes about a minute.
-
-```sh
-uv run --locked --extra gui --extra ipfx --group docs mkdocs build --strict
-```
-
-Git ignores the result in `site/`. Add a new page to `nav` in `mkdocs.yml`.
-Give a notebook cell that opens an interactive browser the `browser` tag, since
-its buttons need a running Python. [docs_hooks.py](../scripts/docs_hooks.py)
-points links to files outside `docs/` at their page or at GitHub.
+See [Run the documentation site](documentation-site.md).
 
 ## Regenerate issue definitions
 

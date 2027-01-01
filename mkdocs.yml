@@ -1,4 +1,4 @@
-# Documentation site. See docs/development-workflows.md#build-the-documentation-site.
+# Documentation site. See docs/documentation-site.md.
 site_name: SanPy2
 site_description: Analyze whole-cell current-clamp recordings in Python
 repo_url: https://github.com/mapmanager/sanpy2
@@ -40,7 +40,8 @@ plugins:
         notebooks: examples/notebooks
       include: ["*.ipynb"]
       ignore_h1_titles: true
-      execute: true
+      # Set RUN_NOTEBOOKS=false to show their code alone.
+      execute: !ENV [RUN_NOTEBOOKS, true]
       allow_errors: false
       kernel_name: python3
       # Browsers need a running Python, so leave their output out of the pages.
@@ -103,6 +104,7 @@ nav:
       - Cardiac features: cardiac-feature-reference.md
   - Developers:
       - Workflows: development-workflows.md
+      - This site: documentation-site.md
       - Design: backend-design.md
       - File format: native-zarr-layout.md
       - Schema reference: schema-reference.md
