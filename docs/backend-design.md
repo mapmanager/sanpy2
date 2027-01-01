@@ -37,6 +37,10 @@ intervals can have an unknown role. Epoch IDs are local to one sweep.
 ExperimentalMetadata contains recording-wide annotations. Its fields become
 columns in the collection table and every pooled table. AcquisitionMetadata
 holds session and hardware details that stay with the recording.
+SourceProvenance identifies the original source independently of waveform storage.
+Both models use the same flat fields for every loader. Their schema titles and
+categories group shared fields separately from NWB details. An NWB heading
+describes a field group and does not identify the recording's original format.
 
 | Field | Set at NWB load from | Meaning |
 | --- | --- | --- |

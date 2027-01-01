@@ -1,6 +1,7 @@
 """Exercise standalone current-clamp export and acquisition metadata round trips."""
 
 from datetime import UTC, datetime, timedelta, timezone
+import json
 from pathlib import Path
 import struct
 
@@ -15,6 +16,32 @@ from sanpy2.loaders.abf import AbfLoader
 from sanpy2.loaders.nwb import NwbLoader
 from sanpy2.native import NativeStore
 from sanpy2.recording import Recording, SourceProvenance, Sweep, SweepAcquisition, Trace
+
+
+def test_file_metadata_schema(tmp_path: Path) -> None:
+    """Keep shared acquisition fields and NWB details distinct in both schema paths."""
+    path = tmp_path / "sample.abf"
+    writeABF1(np.zeros((2, 1600)), str(path), 10_000, units="mV")
+    recording = AbfLoader().open(path)
+    store = NativeStore(tmp_path / "sample.zarr")
+    store.create(recording, waveform_backend="zarr")
+    schemas = store.path / "sanpy2/schemas/recording"
+    for key, model, title, categories in (
+        ("acquisition", recording.acquisition, "Acquisition metadata", {
+            "session_start_time": "Timing", "protocol": "Acquisition", "electrode_name": "Acquisition",
+            "timestamps_reference_time": "NWB Timing", "lab": "NWB Session", "device_name": "NWB Device",
+            "electrode_location": "NWB Electrode", "weight": "NWB Subject",
+        }),
+        ("source", recording.source, "Source provenance", {
+            "format": "Source", "ingested_at": "Ingestion", "dandi": "DANDI",
+            "nwb_creation_dates": "NWB Provenance",
+        }),
+    ):
+        schema = json.loads((schemas / f"{key}.json").read_text())
+        assert schema == model.model_json_schema()
+        assert schema["title"] == title
+        for field, category in categories.items():
+            assert schema["properties"][field]["gui_category"] == category
 
 
 def test_standalone_round_trip(tmp_path: Path) -> None:

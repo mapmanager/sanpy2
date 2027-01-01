@@ -66,27 +66,27 @@ class DandiSource(Model):
 
 
 
-class SourceProvenance(Model):
+class SourceProvenance(Model, title="Source provenance"):
     """Retain the original ingest location independently of native storage."""
 
     locator: str = field_info("Original absolute path or stable URL.", "Source")
     format: str = field_info("Original recording format.", "Source")
     loader_version: str = field_info("Version of the source reader.", "Source")
-    dandi: DandiSource | None = field_info("Dandiset association.", "Source", default=None)
+    dandi: DandiSource | None = field_info("Dandiset association.", "DANDI", default=None)
     nwb_creation_dates: tuple[datetime, ...] = field_info(
-        "Original NWB file creation history as decoded by PyNWB.", "Source", default=())
+        "Original NWB file creation history as decoded by PyNWB.", "NWB Provenance", default=())
     acquired_at: datetime | None = field_info(
         "Unedited acquisition start reported at ingest, with offset if known.", "Source", default=None
     )
     ingested_at: AwareDatetime = field_info(
-        "UTC ingest time.", "Source", default_factory=lambda: datetime.now(UTC)
+        "UTC ingest time.", "Ingestion", default_factory=lambda: datetime.now(UTC)
     )
     sanpy2_git_commit: str | None = field_info(
         "SanPy2 commit that read the source, if run from a Git checkout. Local edits are not represented.",
-        "Source", default=None)
+        "Ingestion", default=None)
 
 
-class AcquisitionMetadata(Model):
+class AcquisitionMetadata(Model, title="Acquisition metadata"):
     """Describe one recording session independently of the source file.
 
     Session start is the experiment clock, never the ingestion clock. ABF
@@ -95,42 +95,42 @@ class AcquisitionMetadata(Model):
     """
 
     session_start_time: datetime | None = field_info("Original session start, possibly local without timezone.", "Timing", default=None)
-    timestamps_reference_time: AwareDatetime | None = field_info("Explicit zero of the series clocks.", "Timing", default=None)
-    session_description: str | None = field_info("Description of the recording session.", "Session", default=None)
-    session_id: str | None = field_info("Laboratory session identifier.", "Session", default=None)
-    experimenter: tuple[str, ...] = field_info("Experimenter names.", "Session", default=())
-    lab: str | None = field_info("Laboratory.", "Session", default=None)
-    institution: str | None = field_info("Institution.", "Session", default=None)
-    experiment_description: str | None = field_info("Experimental design.", "Session", default=None)
-    protocol: str | None = field_info("Acquisition protocol.", "Session", default=None)
-    keywords: tuple[str, ...] = field_info("Session keywords.", "Session", default=())
-    related_publications: tuple[str, ...] = field_info("Publication references.", "Session", default=())
-    notes: str | None = field_info("Session notes.", "Session", default=None)
-    data_collection: str | None = field_info("Data collection methods.", "Session", default=None)
-    surgery: str | None = field_info("Surgical procedures.", "Session", default=None)
-    slices: str | None = field_info("Slice preparation.", "Session", default=None)
-    stimulus_notes: str | None = field_info("Stimulus notes.", "Session", default=None)
-    pharmacology: str | None = field_info("Pharmacology notes.", "Session", default=None)
-    virus: str | None = field_info("Viral constructs.", "Session", default=None)
-    device_name: str | None = field_info("Acquisition device.", "Hardware", default=None)
-    device_description: str | None = field_info("Device description.", "Hardware", default=None)
-    device_serial_number: str | None = field_info("Device serial number.", "Hardware", default=None)
-    device_manufacturer: str | None = field_info("Device manufacturer.", "Hardware", default=None)
-    device_model_name: str | None = field_info("Device model name.", "Hardware", default=None)
-    device_model_number: str | None = field_info("Device model number.", "Hardware", default=None)
-    device_model_description: str | None = field_info("Device model description.", "Hardware", default=None)
-    electrode_slice: str | None = field_info("Reported slice description.", "Hardware", default=None)
-    electrode_seal: str | None = field_info("Reported electrode seal.", "Hardware", default=None)
-    electrode_filtering: str | None = field_info("Electrode filtering.", "Hardware", default=None)
-    electrode_initial_access_resistance: str | None = field_info("Initial access resistance.", "Hardware", default=None)
-    electrode_name: str | None = field_info("Recording electrode or channel.", "Hardware", default=None)
-    electrode_description: str | None = field_info("Description of the electrode.", "Hardware", default=None)
-    electrode_location: str | None = field_info("Reported electrode location.", "Hardware", default=None)
-    electrode_resistance: str | None = field_info("Reported electrode resistance.", "Hardware", default=None)
-    subject_description: str | None = field_info("Subject description.", "Subject", default=None)
-    date_of_birth: AwareDatetime | None = field_info("Subject birth date.", "Subject", default=None)
-    weight: str | None = field_info("Reported subject weight with units.", "Subject", default=None)
-    age_reference: str | None = field_info("Reference event for subject age.", "Subject", default=None)
+    timestamps_reference_time: AwareDatetime | None = field_info("Explicit zero of the series clocks.", "NWB Timing", default=None)
+    session_description: str | None = field_info("Description of the recording session.", "NWB Session", default=None)
+    session_id: str | None = field_info("Laboratory session identifier.", "NWB Session", default=None)
+    experimenter: tuple[str, ...] = field_info("Experimenter names.", "NWB Session", default=())
+    lab: str | None = field_info("Laboratory.", "NWB Session", default=None)
+    institution: str | None = field_info("Institution.", "NWB Session", default=None)
+    experiment_description: str | None = field_info("Experimental design.", "NWB Session", default=None)
+    protocol: str | None = field_info("Acquisition protocol.", "Acquisition", default=None)
+    keywords: tuple[str, ...] = field_info("Session keywords.", "NWB Session", default=())
+    related_publications: tuple[str, ...] = field_info("Publication references.", "NWB Session", default=())
+    notes: str | None = field_info("Session notes.", "NWB Session", default=None)
+    data_collection: str | None = field_info("Data collection methods.", "NWB Session", default=None)
+    surgery: str | None = field_info("Surgical procedures.", "NWB Session", default=None)
+    slices: str | None = field_info("Slice preparation.", "NWB Session", default=None)
+    stimulus_notes: str | None = field_info("Stimulus notes.", "NWB Session", default=None)
+    pharmacology: str | None = field_info("Pharmacology notes.", "NWB Session", default=None)
+    virus: str | None = field_info("Viral constructs.", "NWB Session", default=None)
+    device_name: str | None = field_info("Acquisition device.", "NWB Device", default=None)
+    device_description: str | None = field_info("Device description.", "NWB Device", default=None)
+    device_serial_number: str | None = field_info("Device serial number.", "NWB Device", default=None)
+    device_manufacturer: str | None = field_info("Device manufacturer.", "NWB Device", default=None)
+    device_model_name: str | None = field_info("Device model name.", "NWB Device", default=None)
+    device_model_number: str | None = field_info("Device model number.", "NWB Device", default=None)
+    device_model_description: str | None = field_info("Device model description.", "NWB Device", default=None)
+    electrode_slice: str | None = field_info("Reported slice description.", "NWB Electrode", default=None)
+    electrode_seal: str | None = field_info("Reported electrode seal.", "NWB Electrode", default=None)
+    electrode_filtering: str | None = field_info("Electrode filtering.", "NWB Electrode", default=None)
+    electrode_initial_access_resistance: str | None = field_info("Initial access resistance.", "NWB Electrode", default=None)
+    electrode_name: str | None = field_info("Recording electrode or channel.", "Acquisition", default=None)
+    electrode_description: str | None = field_info("Description of the electrode.", "NWB Electrode", default=None)
+    electrode_location: str | None = field_info("Reported electrode location.", "NWB Electrode", default=None)
+    electrode_resistance: str | None = field_info("Reported electrode resistance.", "NWB Electrode", default=None)
+    subject_description: str | None = field_info("Subject description.", "NWB Subject", default=None)
+    date_of_birth: AwareDatetime | None = field_info("Subject birth date.", "NWB Subject", default=None)
+    weight: str | None = field_info("Reported subject weight with units.", "NWB Subject", default=None)
+    age_reference: str | None = field_info("Reference event for subject age.", "NWB Subject", default=None)
 
 
 class SweepAcquisition(Model):
