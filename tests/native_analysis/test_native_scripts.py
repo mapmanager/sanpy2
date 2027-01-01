@@ -46,3 +46,33 @@ def test_shared_axis_and_empty_sweep() -> None:
     assert derivative.get_xlim() == (.01, .05)
     assert derivative.lines[-1].get_ydata()[0] == DEFAULT.dvdt_threshold
     plt.close(fig)
+
+
+def test_sample_keeps_only_its_recordings(monkeypatch) -> None:
+    """Select the fixed sample from a full listing and reject a listing without it."""
+    from uuid import UUID
+
+    from sanpy2.loaders.dandi import DandiAsset, RemoteDandiset
+
+    monkeypatch.syspath_prepend(SCRIPTS)
+    import generate_sample
+
+    paths = [*sorted(generate_sample.RECORDINGS), "sub-other/other.nwb"]
+    listing = RemoteDandiset("001261", "0.250917.2023", tuple(
+        DandiAsset(UUID(int=i), type(paths[0])(path), 1) for i, path in enumerate(paths)))
+    chosen = generate_sample.select_recordings(listing)
+    assert {asset.path for asset in chosen.assets} == generate_sample.RECORDINGS
+    with pytest.raises(ValueError, match="found 0"):
+        generate_sample.select_recordings(RemoteDandiset("001261", "0.250917.2023", ()))
+
+
+@pytest.mark.parametrize(("spikes", "seal", "expected"), [(3, object(), True), (0, object(), False), (3, None, False)])
+def test_sample_requires_spikes_and_a_seal_test(monkeypatch, spikes, seal, expected) -> None:
+    """Keep the sample useful for both the spike and seal-test panels."""
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(SCRIPTS)
+    import generate_sample
+
+    run = SimpleNamespace(sweeps=(SimpleNamespace(spike_count=spikes, seal_test=seal),))
+    assert generate_sample.covers_sample(run) is expected
