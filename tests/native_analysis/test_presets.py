@@ -20,3 +20,12 @@ def test_presets(tmp_path) -> None:
     assert "slow v1" in (tmp_path / "spikes.md").read_text()
     with pytest.raises(ValueError):
         Preset(family="stim", name="bad", settings=custom.settings)
+
+
+def test_default_revision_and_slow_preset() -> None:
+    """Keep the slow preset fixed when the default windows change."""
+    default, slow = get_preset("spikes"), get_preset("spikes", "slow")
+    settings = default.settings
+    assert default.revision == 2
+    assert (settings.dvdt_threshold, settings.peak_window_ms, settings.fast_ahp_window_ms) == (10, 5, 10)
+    assert slow.revision == 1 and slow.settings.fast_ahp_window_ms == 5

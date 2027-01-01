@@ -14,7 +14,7 @@ from sanpy2.recording import Trace
 def test_independent_minima_and_ratio() -> None:
     """Retain the early AHP when a deeper plateau occurs later."""
     trace = Trace(np.arange(11) / 1000, np.array([-50., -50, 30, -50, -70, -55, -50, -51, -80, -80, -65]))
-    spike, = detect_spikes(trace)
+    spike, = detect_spikes(trace, DetectionParameters(fast_ahp_window_ms=5))
     assert spike.fast_ahp_sample == 4 and spike.trough_sample == 8
     assert spike.trough_mv == -80 and spike.trough_amplitude_mv == 30
     assert spike.trough_latency_s == pytest.approx(.006)
@@ -52,7 +52,7 @@ def test_command_clock(change_ms, groups) -> None:
     """Warn independently for each minimum search without changing any values."""
     trace = Trace(np.arange(10) / 1000, np.array([-50., -50, 30, -50, -70, -55, -50, -51, -80, -65]))
     command = Trace(np.array([0., change_ms / 1000, .010]), np.array([0., 20., 20.]))
-    params = DetectionParameters(trough_window_ms=6)
+    params = DetectionParameters(trough_window_ms=6, fast_ahp_window_ms=5)
     original, = detect_spikes(trace, params)
     spike, = detect_spikes(trace, params, current=command)
     assert original.model_dump(exclude={"issues"}) == spike.model_dump(exclude={"issues"})

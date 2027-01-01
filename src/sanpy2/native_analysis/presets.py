@@ -48,10 +48,11 @@ class Preset(Model):
 
 
 BUILTINS = (
-    Preset(family="spikes", name="default", settings=DetectionParameters()),
+    Preset(family="spikes", name="default", revision=2, settings=DetectionParameters()),
     Preset(family="spikes", name="slow", settings=DetectionParameters(
         filter_method="butterworth", lowpass_hz=500, dvdt_threshold=3,
-        peak_window_ms=15, min_peak_mv=0, min_height_mv=30, refractory_ms=50)),
+        peak_window_ms=15, min_peak_mv=0, min_height_mv=30, refractory_ms=50,
+        fast_ahp_window_ms=5)),
     Preset(family="seal_test", name="default", settings=PassiveSettings(role="seal_test")),
     Preset(family="stim", name="default", settings=PassiveSettings(role="stim")),
     Preset(family="qc", name="default", settings=QcSettings()),

@@ -30,8 +30,8 @@ def test_recording_and_snapshots() -> None:
     assert run.provenance.source == recording.source
     assert run.provenance.analyzer == "native"
     assert run.provenance.detection.sanpy2_version
-    assert run.file.spike_count == 106
-    assert recording.to_row(run=run).spike_count == 106
+    assert run.file.spike_count == 100
+    assert recording.to_row(run=run).spike_count == 100
     assert AnalysisRun.model_validate_json(run.model_dump_json()) == run
     for sweep in recording.sweeps:
         result = run.get_sweep(sweep.sweep_id)

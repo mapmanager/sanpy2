@@ -1,10 +1,10 @@
 # SanPy2 schema reference
 
-Generated from the Pydantic models on 2026-12-31 23:18:18 UTC.
+Generated from the Pydantic models on 2027-01-01 03:04:57 UTC.
 
 SanPy2 package version `0.1.0`.
 
-Git source `b24c13d468a1ba18005cf6c2ed0c5d79b37144bc` (working tree has changes).
+Git source `c57272f1f70c4639d32fc99cb8387a98c330e14a` (working tree has changes).
 
 ## Field metadata
 
@@ -335,13 +335,13 @@ retains these parameters separately from passive filter settings.
 | filter_method | "none" | — | — | Filter | True | Voltage preprocessing for both detection and measurement. | `Literal['none', 'median', 'butterworth']` |
 | median_filter_points | 3 | samples | — | Filter | True | Odd median window length. | `int` |
 | lowpass_hz | 3000 | Hz | — | Filter | True | Second-order Butterworth cutoff before forward-backward filtering. | `float` |
-| dvdt_threshold | 20 | mV/ms | — | Detection | True | Positive derivative crossing defining onset. | `float` |
-| peak_window_ms | 3 | ms | — | Detection | True | Maximum time from crossing to peak. | `float` |
+| dvdt_threshold | 10 | mV/ms | — | Detection | True | Positive derivative crossing defining onset. | `float` |
+| peak_window_ms | 5 | ms | — | Detection | True | Maximum time from crossing to peak. | `float` |
 | min_peak_mv | -20 | mV | — | Detection | True | Minimum peak voltage. | `float` |
 | min_height_mv | 10 | mV | — | Detection | True | Minimum peak minus onset voltage. | `float` |
 | refractory_ms | 2 | ms | — | Detection | True | Minimum time between accepted onsets. | `float` |
 | trough_window_ms | 50 | ms | — | Trough | True | Maximum search time after the peak for the general minimum. | `float` |
-| fast_ahp_window_ms | 5 | ms | — | Fast AHP | True | Search for a confirmed trough through this time after peak. | `float` |
+| fast_ahp_window_ms | 10 | ms | — | Fast AHP | True | Search for a confirmed trough through this time after peak. | `float` |
 | fast_ahp_recovery_window_ms | 20 | ms | — | Fast AHP | True | Search for half recovery through this time after peak. | `float` |
 
 ## PassiveSettings

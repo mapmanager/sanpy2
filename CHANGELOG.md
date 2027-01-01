@@ -6,6 +6,10 @@
 The `species` and `accept` columns changed the stored tables and metadata. Older
 files do not open, and `reset_column_defaults()` does not convert them.
 
+- Change the default detection settings to a 10 mV/ms dV/dt threshold, a 5 ms peak
+  window and a 10 ms fast AHP window. Saved runs keep their own settings. The slow
+  preset is unchanged. In Dandiset 001261, fast AHPs rise from 58% to 79% of spikes.
+
 - RemoteDandiset.from_url also accepts 001261 and DANDI:001261/0.250917.2023, and
   uses the latest published version when none is given. Its open_url argument
   replaces urllib for the listing. RecordingCollection.from_dandiset catalogs a

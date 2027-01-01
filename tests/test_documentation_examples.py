@@ -46,7 +46,7 @@ def test_generate_schema_docs() -> None:
     assert "Generated from the Pydantic models on " in result.stdout
     assert " UTC." in result.stdout
     assert "SanPy2 package version `" in result.stdout
-    assert "| dvdt_threshold | 20 | mV/ms | — | Detection |" in result.stdout
+    assert "| dvdt_threshold | 10 | mV/ms | — | Detection |" in result.stdout
     assert "| sag_mv | null | mV | Sag | Passive |" in result.stdout
     assert "| run_id | Generated at runtime |" in result.stdout
 

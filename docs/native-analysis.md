@@ -30,12 +30,14 @@ events = detect_spikes(recording.sweeps[17].voltage, params)
   clock, a cutoff strictly below Nyquist and enough samples for padding.
   The selected waveform supplies all measurements. Raw samples remain intact.
 - Calculate `np.gradient(mV, time_s) / 1000` once. A transition from below
-  20 mV/ms to at least 20 mV/ms starts a candidate at the latter sample. There
+  10 mV/ms to at least 10 mV/ms starts a candidate at the latter sample. There
   is no interpolation or secondary threshold. The detector passes the derivative to the candidate generator.
 
 ### Candidate peaks and refractory selection
 
-- Take the first maximum within 3 ms of the candidate crossing, including the endpoint.
+- Take the first maximum within 5 ms of the candidate crossing, including the endpoint.
+  When spikes are closer together than this window, a larger second peak replaces
+  the first. Use a shorter window for firing above about 200 Hz.
   Require a later sample to confirm the voltage has stopped rising. A trace
   ending at its maximum cannot confirm a peak. Require a peak after onset,
   at least −20 mV, and a positive height of at least 10 mV above onset.
@@ -104,7 +106,7 @@ Every accepted spike gets a fast AHP measurement attempt on the analysis
 voltage. Both configurable limits start at the peak and include the sample
 at the time limit. Both stop before the next onset or at the sweep end.
 
-- Within `fast_ahp_window_ms` (5 ms), find the lowest voltage after the peak.
+- Within `fast_ahp_window_ms` (10 ms), find the lowest voltage after the peak.
   Use the first occurrence and require a value below onset and at least one
   later, higher sample in this window. A terminal minimum without a rise is
   unconfirmed. Latency runs from peak to trough. Depth is onset minus trough.

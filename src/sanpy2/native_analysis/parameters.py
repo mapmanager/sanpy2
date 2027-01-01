@@ -14,9 +14,9 @@ class DetectionParameters(FilterSettings):
     """
 
     dvdt_threshold: float = info(
-        "Positive derivative crossing defining onset.", "detection", "mV/ms", default=20, gt=0, title="dV/dt threshold")
+        "Positive derivative crossing defining onset.", "detection", "mV/ms", default=10, gt=0, title="dV/dt threshold")
     peak_window_ms: float = info(
-        "Maximum time from crossing to peak.", "detection", "ms", default=3, gt=0)
+        "Maximum time from crossing to peak.", "detection", "ms", default=5, gt=0)
     min_peak_mv: float = info("Minimum peak voltage.", "detection", "mV", default=-20, title="Minimum peak voltage")
     min_height_mv: float = info(
         "Minimum peak minus onset voltage.", "detection", "mV", default=10, ge=0, title="Minimum spike height")
@@ -26,6 +26,6 @@ class DetectionParameters(FilterSettings):
     trough_window_ms: float = info(
         "Maximum search time after the peak for the general minimum.", "trough", "ms", default=50, gt=0)
     fast_ahp_window_ms: float = info(
-        "Search for a confirmed trough through this time after peak.", "fast_ahp", "ms", default=5, gt=0)
+        "Search for a confirmed trough through this time after peak.", "fast_ahp", "ms", default=10, gt=0)
     fast_ahp_recovery_window_ms: float = info(
         "Search for half recovery through this time after peak.", "fast_ahp", "ms", default=20, gt=0)

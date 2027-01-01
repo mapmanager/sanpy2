@@ -56,3 +56,12 @@ def test_refined_height_controls_acceptance() -> None:
     assert event.threshold_sample == 4
     assert event.height_mv == 58
     assert not detect_spikes(trace, DetectionParameters(peak_window_ms=5, min_height_mv=60))
+
+
+def test_peak_window_merges_closer_spikes() -> None:
+    """Document that a window longer than the interval keeps only the larger peak."""
+    values = np.full(12, -50.)
+    values[3], values[7] = 10, 30
+    trace = _trace(values)
+    assert len(detect_spikes(trace, DetectionParameters(peak_window_ms=3))) == 2
+    assert len(detect_spikes(trace, DetectionParameters(peak_window_ms=5))) == 1
