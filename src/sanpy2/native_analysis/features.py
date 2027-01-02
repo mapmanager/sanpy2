@@ -40,11 +40,25 @@ def _event_boundary(stop: int, size: int) -> tuple[Boundary, str]:
     return ("next_onset", "next onset") if stop < size else ("sweep_end", "end of sweep")
 
 
-def _window(t: _Array, peak: int, stop: int, ms: float) -> tuple[int, Boundary, str]:
-    """Include the peak-relative time limit and exclude the next onset."""
-    limit = int(t.searchsorted(t[peak] + ms / 1000, side="right"))
+def _window(t: _Array, peak: int, stop: int, params: DetectionParameters,
+            setting: str) -> tuple[int, Boundary, str]:
+    """Include the peak-relative time limit and exclude the next onset.
+
+    Args:
+        t: Sweep times in seconds.
+        peak: Peak sample, where the window starts.
+        stop: Exclusive next onset or array length.
+        params: Effective settings for the sweep.
+        setting: Name of the setting that holds the window length in milliseconds.
+
+    Returns:
+        Exclusive end sample, what set it, and that limit in words. The words
+        name the setting without its value, so that an issue reads the same in
+        every run.
+    """
+    limit = int(t.searchsorted(t[peak] + getattr(params, setting) / 1000, side="right"))
     if limit < stop:
-        return limit, "measurement_window", f"{ms:g} ms window"
+        return limit, "measurement_window", f"end of {setting}"
     return stop, *_event_boundary(stop, len(t))
 
 
@@ -59,8 +73,8 @@ def _warn_transitions(t: _Array, peak: int, stop: int, params: DetectionParamete
     if index == len(changes):
         return
     change = changes[index]
-    for group, ms in (("trough", params.trough_window_ms), ("fast_ahp", params.fast_ahp_window_ms)):
-        end, _, _ = _window(t, peak, stop, ms)
+    for group in ("trough", "fast_ahp"):
+        end, _, _ = _window(t, peak, stop, params, f"{group}_window_ms")
         if change <= t[end - 1]:
             issues.append(AnalysisIssue(
                 code=IssueCode.COMMAND_TRANSITION, severity="warning",
@@ -85,7 +99,7 @@ def _measure_trough(t: _Array, mv: _Array, onset: int, peak: int, stop: int,
     Returns:
         Coordinates and signed amplitude, or an empty mapping for an empty window.
     """
-    end, boundary, label = _window(t, peak, stop, params.trough_window_ms)
+    end, boundary, label = _window(t, peak, stop, params, "trough_window_ms")
     if end <= peak + 1:
         issues.append(AnalysisIssue(code=IssueCode.EMPTY_MEASUREMENT_WINDOW, feature="trough_mv",
                                     feature_group="trough", boundary=boundary,
@@ -116,7 +130,7 @@ def _measure_fast_ahp(t: _Array, mv: _Array, onset: int, peak: int, stop: int,
     Returns:
         Available measurements, retaining partial coordinates on incomplete recovery.
     """
-    end, boundary, label = _window(t, peak, stop, params.fast_ahp_window_ms)
+    end, boundary, label = _window(t, peak, stop, params, "fast_ahp_window_ms")
     samples = mv[peak + 1:end]
     minimum = peak + 1 + int(samples.argmin()) if samples.size else None
     reason = None
@@ -137,7 +151,7 @@ def _measure_fast_ahp(t: _Array, mv: _Array, onset: int, peak: int, stop: int,
 
     level = (mv[onset] + mv[minimum]) / 2
     fall = _crossing(t, mv, minimum, peak, level, trough=True)
-    end, boundary, label = _window(t, peak, stop, params.fast_ahp_recovery_window_ms)
+    end, boundary, label = _window(t, peak, stop, params, "fast_ahp_recovery_window_ms")
     rise = _crossing(t, mv, minimum, end - 1, level, trough=True) if end > minimum + 1 else None
     if rise is None:
         issues.append(AnalysisIssue(code=IssueCode.MISSING_RISING_CROSSING, feature="fast_ahp_hw50_s",

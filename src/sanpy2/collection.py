@@ -636,7 +636,8 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             model: Row model used when saving.
 
         Returns:
-            Shared columns followed by the added columns, one row per file.
+            One row per file, with the filename, the added columns and then the
+            other shared columns.
 
         Raises:
             KeyError: No added table has this name. Read built-in tables with

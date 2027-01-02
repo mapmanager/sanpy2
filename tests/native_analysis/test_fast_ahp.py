@@ -77,3 +77,11 @@ def test_half_width_overlay() -> None:
     width = next(line for line in fig.data if line.name == "Fast AHP HW50")
     assert list(width.x[:2]) == pytest.approx([.0035, .005 + .001 * 2 / 3])
     assert list(width.y[:2]) == [-60, -60]
+
+
+def test_descriptions_do_not_depend_on_setting_values() -> None:
+    """Name the setting that ended a search, so equal problems read the same."""
+    first = _event(-70, -69, -65, -64, -63, fast_ahp_window_ms=3, fast_ahp_recovery_window_ms=4)
+    second = _event(-70, -69, -65, -64, -63, fast_ahp_window_ms=3, fast_ahp_recovery_window_ms=5)
+    texts = [[i.description for i in event.issues if i.code == "missing_rising_crossing"] for event in (first, second)]
+    assert texts[0] == texts[1] == ["No half recovery before the end of fast_ahp_recovery_window_ms."]

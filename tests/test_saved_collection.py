@@ -367,3 +367,17 @@ def test_independent_plot_templates() -> None:
     custom = file_table_layout(["a", "b", "c"])
     assert custom["layout"] == "2x2"
     assert [plot["yColumn"] for plot in custom["plots"]] == ["a", "b", "c", "a"]
+
+
+def test_pooled_column_order() -> None:
+    """Show what is specific to a table before the metadata that all tables share."""
+    from sanpy2.recording import ExperimentalMetadata
+
+    metadata = list(ExperimentalMetadata.model_fields)
+    ids = ["row_id", "item_id", "recording_id", "run_id"]
+    for model in POOL_MODELS.values():
+        columns = list(model.model_fields)
+        assert columns[0] == "filename"
+        assert columns[-len(metadata) - len(ids):] == metadata + ids
+    assert list(POOL_MODELS["issues"].model_fields)[1:4] == ["code", "feature", "description"]
+    assert list(POOL_MODELS["epochs"].model_fields)[1:3] == ["sweep_id", "epoch_id"]

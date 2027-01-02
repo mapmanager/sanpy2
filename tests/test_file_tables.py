@@ -411,3 +411,14 @@ def test_visual_refresh(saved: SavedCollection) -> None:
     saved.refresh_nicepool_defaults(replace_layouts=("file", "spikes", "passive"))
     assert saved.get_nicepool_layout("spikes") == get_default_layout("spikes")
     assert csvs == {p: p.read_bytes() for p in root.rglob("*.csv")}
+
+
+def test_rewritten_pools_refresh_their_schemas(saved: SavedCollection) -> None:
+    """Keep the column order of a schema and its CSV equal in an older collection."""
+    path = saved._root / "sanpy2/schemas/pooled_issues.json"
+    current = json.loads(path.read_bytes())
+    older = {**current, "properties": dict(reversed(current["properties"].items()))}
+    path.write_text(json.dumps(older), encoding="utf-8")
+    saved.update_metadata(_ids(saved)[0], animal_id="008")
+    header = (saved._root / "sanpy2/pooled/issues.csv").read_text(encoding="utf-8").splitlines()[0]
+    assert list(json.loads(path.read_bytes())["properties"]) == header.split(",") == list(current["properties"])

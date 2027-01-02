@@ -29,10 +29,14 @@ def _pool_axes(schema: dict[str, Any]) -> None:
             field["gui_axis_label"] = field["title"]
 
 
-class PoolIdentity(ExperimentalMetadata):
-    """Shared plotting and selection columns for every pooled row."""
+class _PoolRow(Model):
+    """Base of every pooled row. It has no columns, so that _model can order them all."""
 
     model_config = ConfigDict(json_schema_extra=_pool_axes)
+
+
+class PoolIdentity(ExperimentalMetadata):
+    """Shared plotting and selection columns for every pooled row."""
 
     row_id: str = field_info("Unique row within this pool.", "Identity", gui_visible_by_default=False)
     item_id: str = field_info("Recording key in this collection.", "Identity", gui_axis_label="Recording")
@@ -44,12 +48,24 @@ _SUMMARY_FIELDS = {"filename", "format", "electrode_id", "sweep_count", "detecti
 
 
 def _model(name: str, result: type[Model]) -> type[Model]:
-    """Reuse source field definitions so display hints and nullability stay in sync."""
-    fields = {k: v for k, v in RecordingRow.model_fields.items() if k in _SUMMARY_FIELDS}
+    """Build a pooled row, with the columns that are specific to the table near the start.
+
+    The filename comes first, then the columns of the result, the other file
+    columns, the experimental metadata and the internal IDs. Source field
+    definitions are reused so display hints and nullability stay in sync.
+    """
+    summary = {k: v for k, v in RecordingRow.model_fields.items() if k in _SUMMARY_FIELDS}
+    own = dict(result.model_fields)
     if result is Epoch:
-        fields["sweep_id"] = SweepResult.model_fields["sweep_id"]
-    fields.update(result.model_fields)
-    return create_model(name, __base__=PoolIdentity, **{k: (v.annotation, v) for k, v in fields.items()})
+        own = {"sweep_id": SweepResult.model_fields["sweep_id"], **own}
+    metadata = ExperimentalMetadata.model_fields
+    ids = {k: own.get(k, v) for k, v in PoolIdentity.model_fields.items() if k not in metadata}
+    fields = {"filename": summary["filename"]}
+    fields.update((k, v) for k, v in own.items() if k not in ids)
+    for group in (summary, metadata, ids):
+        for key, field in group.items():
+            fields.setdefault(key, field)
+    return create_model(name, __base__=_PoolRow, **{k: (v.annotation, v) for k, v in fields.items()})
 
 
 _RESULTS = {**ROW_MODELS, "epochs": Epoch}

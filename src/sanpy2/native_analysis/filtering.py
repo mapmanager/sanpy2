@@ -75,7 +75,7 @@ def filter_voltage(trace: Trace, parameters: FilterSettings) -> NDArray[np.float
         raise ValueError("Butterworth filtering requires uniform sampling")
     nyquist = 0.5 / interval
     if parameters.lowpass_hz >= nyquist or np.isclose(parameters.lowpass_hz, nyquist, rtol=1e-12, atol=0):
-        raise ValueError(f"Butterworth cutoff must be below Nyquist ({nyquist:g} Hz)")
+        raise ValueError("lowpass_hz must be below the Nyquist frequency, half the sampling rate")
     from scipy.signal import butter, sosfiltfilt
 
     sos = butter(2, parameters.lowpass_hz, fs=1 / interval, output="sos")

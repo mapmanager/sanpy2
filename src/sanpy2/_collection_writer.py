@@ -90,7 +90,8 @@ def write_pools(root: Path, rows: list[SavedRecordingRow], tables: dict[str, Tab
                 if not (root / layout_path(name)).exists()}
     folder = root / "sanpy2/pooled"
     folder.mkdir(exist_ok=True)
-    _write_schemas(root / "sanpy2/schemas", {f"pooled_{k}": v for k, v in POOL_MODELS.items()})
+    _write_schemas(root / "sanpy2/schemas", {f"pooled_{k}": v for k, v in POOL_MODELS.items()},
+                   overwrite=True)  # Viewers take the column order from the schema.
     with TemporaryDirectory(dir=folder) as tmp:
         with ExitStack() as stack:
             writers = {}

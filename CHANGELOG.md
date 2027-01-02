@@ -6,6 +6,15 @@
 The `species` and `accept` columns changed the stored tables and metadata. Older
 files do not open, and `reset_column_defaults()` does not convert them.
 
+- Start every pooled table with the filename and the columns specific to that
+  table, such as code, feature and description in the issues table. The other file
+  columns, experimental metadata and internal IDs follow. A saved collection gets
+  the new order, in its tables and schemas, the next time its tables are written.
+
+- Issue descriptions name a setting without its value, so the same problem reads
+  the same in every run. The value is in the settings of the run. Saved runs keep
+  their descriptions until they are analyzed again.
+
 - Explain the purpose of each setting, issue code and data model in its docstring,
   which the documentation now shows above each table. The site builds these tables
   from the source code. Remove presets.write_preset_table and the

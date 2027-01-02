@@ -54,7 +54,8 @@ def file_table_model(name: str, model: type[Model]) -> type[Model]:
         model: Defines only the new columns.
 
     Returns:
-        Row model for the complete table, shared columns first.
+        Row model for the complete table. The filename comes first, then the
+        new columns, then the other shared columns.
 
     Raises:
         ValueError: Invalid or built-in name, or a column that is already

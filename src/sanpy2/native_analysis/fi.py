@@ -101,7 +101,7 @@ def measure_step(pulse: Epoch, holding: float | None, spikes: list[SpikeResult])
                                    "Spikes occurred during a zero-current step.", warning=True))
     if count < 3:
         issues.append(fi_issue(IssueCode.INSUFFICIENT_SPIKES, "spike_timing",
-                               f"{count} spikes. Latency needs one, ISIs two, adaptation three.", warning=True))
+                               "Too few spikes. Latency needs one, ISIs two, adaptation three.", warning=True))
     values = {}
     if count:
         values["first_spike_latency_s"] = spikes[0].threshold_s - pulse.start_s
@@ -171,7 +171,7 @@ def summarize_fi(steps: dict[int, FiStepResult], settings: FiSettings) -> FiResu
         values.update(fi_fit_current_min_pa=selected[0], fi_fit_current_max_pa=selected[-1])
     if len(selected) < settings.min_fit_levels:
         issues.append(fi_issue(IssueCode.INSUFFICIENT_FIT_LEVELS, "fi_slope_hz_per_pa",
-                               f"Selected {len(selected)} levels. Need {settings.min_fit_levels}."))
+                               "Fewer current levels than min_fit_levels."))
     else:
         y = [rates[x] for x in selected]
         try:

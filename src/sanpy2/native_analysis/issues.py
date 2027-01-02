@@ -64,6 +64,8 @@ class AnalysisIssue(Model):
     The code names the general reason, as defined by IssueCode. The feature
     names the affected measurement, and the description explains what happened
     this time. For example, a missing fast AHP prevents its half-width.
+    The description names a setting without its value, so that the same problem
+    reads the same in every run. Find the value in the settings of the run.
 
     An error means the measurement could not be made. A warning marks
     something to review, and the value may still be present. Measurements that
