@@ -3,19 +3,26 @@
 The home page is README.md and the notebooks live in examples/notebooks. Their
 links, and links from docs/ to other files, work on GitHub. These hooks point
 the same links at the matching page of the site, or at GitHub when there is none.
-They also write the tables that come from the source code.
+They also write the tables that come from the source code, and mark every page
+with the version it was built from.
 """
 
+from datetime import datetime
+from importlib.metadata import version
 import os
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 import tempfile
+from zoneinfo import ZoneInfo
 
 from mkdocs.config.defaults import MkDocsConfig
 from mkdocs.structure.files import File, Files
 from mkdocs.structure.pages import Page
 
 from reference_tables import insert_tables
+
+from sanpy2._provenance import git_commit
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTEBOOKS = "notebooks"
@@ -61,6 +68,31 @@ def on_startup(**_: object) -> None:
     # Draw Plotly figures as HTML, with one shared copy of its library.
     os.environ.setdefault("PLOTLY_RENDERER", "notebook_connected")
     os.environ.setdefault("PYTHONWARNINGS", "ignore:Date is missing timezone information")
+
+
+def build_info(repo_url: str) -> str:
+    """Return the SanPy2 version, commit and US Eastern build time as HTML.
+
+    Args:
+        repo_url: Repository address without a trailing slash.
+
+    Returns:
+        One line that links to the commit, and says when the checkout had
+        uncommitted changes. The commit is left out when Git is unavailable.
+    """
+    parts = [f"SanPy2 {version('sanpy2')}"]
+    if commit := git_commit():
+        changes = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True)
+        parts.append(f'commit <a href="{repo_url}/commit/{commit}">{commit[:7]}</a>'
+                     + (" with uncommitted changes" if changes else ""))
+    parts.append(f"built {datetime.now(ZoneInfo('America/New_York')):%Y-%m-%d %H:%M %Z}")
+    return " · ".join(parts)
+
+
+def on_config(config: MkDocsConfig) -> MkDocsConfig:
+    """Show the build details in the footer of every page."""
+    config.copyright = build_info(config.repo_url.rstrip("/"))
+    return config
 
 
 def on_files(files: Files, config: MkDocsConfig) -> Files:

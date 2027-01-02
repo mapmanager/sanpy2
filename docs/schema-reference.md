@@ -8,8 +8,6 @@ change, see [Settings](settings.md).
 Axis label, category and visible by default are hints for viewers. They never change
 a measurement or what is saved.
 
-<!-- generated: version -->
-
 ## Result tables
 
 The tables returned by `run.to_tables()` and saved with each recording.

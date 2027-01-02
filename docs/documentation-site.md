@@ -51,6 +51,11 @@ written during the build. To change one, edit the class in `src/`, then restart
 `mkdocs serve`. To add one, put a marker on its own line, as described in
 [reference_tables.py](../scripts/docs/reference_tables.py).
 
+## Read the footer
+
+Every page shows the SanPy2 version, commit and US Eastern time of the build. A local build
+also says when the checkout has uncommitted changes.
+
 ## Publish
 
 Pushing to GitHub does not change the public site. When the documentation is

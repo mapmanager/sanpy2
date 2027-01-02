@@ -1,6 +1,5 @@
 """Check the documentation tables that come from the source code."""
 
-from importlib.metadata import version
 from pathlib import Path
 import sys
 
@@ -31,7 +30,6 @@ def test_settings_page() -> None:
     assert page.count("| `lowpass_hz` |") == 1
     for name in ("min_fit_levels", "pre_window_ms", "tau_start_ms", *AnalysisSettings.model_fields):
         assert f"| `{name}` |" in page
-    assert f"SanPy2 {version('sanpy2')}" in page and " UTC." in page
 
 
 def test_issue_page() -> None:

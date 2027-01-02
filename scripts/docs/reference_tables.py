@@ -3,31 +3,23 @@
 A page asks for a table with an HTML comment on its own line. The build replaces
 it with the class docstring and a table, so the site always matches the code.
 
-    <!-- generated: version -->
     <!-- generated: settings FiSettings -->
     <!-- generated: issues -->
     <!-- generated: schema sanpy2.epochs -->
 """
 
 from collections.abc import Iterable
-from datetime import UTC, datetime
-from functools import cache
 from importlib import import_module
-from importlib.metadata import version
 from inspect import formatannotation, getdoc
 import json
-from pathlib import Path
 import re
-import subprocess
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from sanpy2._provenance import git_commit
 from sanpy2.native_analysis import settings
 from sanpy2.native_analysis.issues import IssueCode, issue_table
 
-ROOT = Path(__file__).resolve().parents[2]
 MARKER = re.compile(r"^<!-- generated: (.+?) -->$", re.MULTILINE)
 
 
@@ -39,17 +31,6 @@ def markdown_table(header: Iterable[str], rows: Iterable[Iterable[object]]) -> s
 
     header = list(header)
     return "\n".join([line(header), line(["---"] * len(header)), *map(line, rows)])
-
-
-@cache
-def version_line() -> str:
-    """Return the version, commit and time that the tables describe."""
-    text = f"Generated from SanPy2 {version('sanpy2')}"
-    if commit := git_commit():
-        text += f", commit `{commit[:7]}`"
-        changes = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True)
-        text += " with uncommitted changes" if changes else ""
-    return f"*{text}, on {datetime.now(UTC):%Y-%m-%d %H:%M} UTC.*"
 
 
 def _setting_default(field: FieldInfo) -> str:
@@ -124,7 +105,7 @@ def insert_tables(markdown: str) -> str:
     Raises:
         KeyError: Unknown kind of table.
     """
-    kinds = {"version": version_line, "settings": settings_section, "issues": issues_section, "schema": schema_section}
+    kinds = {"settings": settings_section, "issues": issues_section, "schema": schema_section}
 
     def section(match: re.Match[str]) -> str:
         kind, *names = match[1].split()

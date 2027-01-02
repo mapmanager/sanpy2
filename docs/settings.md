@@ -22,8 +22,6 @@ print(run.settings.detection.dvdt_threshold)
 Each run saves the settings it used, so changing them later never alters an earlier
 result. See [how each measurement is calculated](native-analysis.md).
 
-<!-- generated: version -->
-
 ## Choosing measurements
 
 <!-- generated: settings AnalysisSettings -->

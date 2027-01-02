@@ -1,5 +1,6 @@
-"""Check the links and notebook output of the documentation site."""
+"""Check the links, notebook output and footer of the documentation site."""
 
+from importlib.metadata import version
 from pathlib import Path
 import sys
 
@@ -9,7 +10,7 @@ pytest.importorskip("mkdocs")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/docs"))
 
-from docs_hooks import SELF_LINK, clean_output, site_link  # noqa: E402
+from docs_hooks import SELF_LINK, build_info, clean_output, site_link  # noqa: E402
 
 REPO = "https://github.com/mapmanager/sanpy2"
 
@@ -43,3 +44,13 @@ def test_self_link() -> None:
     assert count == 2
     assert "](https://mapmanager.github.io/sanpy2/)" not in home
     assert home.count("\n") == readme.count("\n") - 3
+
+
+def test_build_info() -> None:
+    """Name the version and time, and link to the commit when there is one."""
+    from sanpy2._provenance import git_commit
+
+    text = build_info(REPO)
+    assert text.startswith(f"SanPy2 {version('sanpy2')} · ") and text.endswith((" EST", " EDT"))
+    if commit := git_commit():
+        assert f'<a href="{REPO}/commit/{commit}">{commit[:7]}</a>' in text
