@@ -52,6 +52,30 @@ def match_filename(filename: str | Path, paths: Iterable[PurePath]) -> int:
     return found[0]
 
 
+def choose_index(filename: str | Path, count: int, recording_index: int | None) -> int:
+    """Choose one of the recordings in a file.
+
+    Args:
+        filename: Name of the file, for the error message.
+        count: How many recordings the file has.
+        recording_index: Which recording to use. None is allowed only when there
+            is a single recording.
+
+    Returns:
+        Position of the recording in the file.
+
+    Raises:
+        ValueError: The index is missing or too large.
+    """
+    if recording_index is None:
+        if count > 1:
+            raise ValueError(f"{filename} contains {count} recordings. Choose one with recording_index.")
+        return 0
+    if not 0 <= recording_index < count:
+        raise ValueError(f"recording_index {recording_index} is out of range. {filename} contains {count} recording(s).")
+    return recording_index
+
+
 def _group_by_file[Row: _RecordingSummary](rows: Iterable[Row]) -> list[tuple[PurePath, dict[int, Row]]]:
     """Return the path of each original file, with its rows by recording_index."""
     # Every recording from one original file shares the first part of its item ID.

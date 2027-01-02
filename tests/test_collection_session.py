@@ -23,28 +23,28 @@ def test_mixed_session(tmp_path: Path) -> None:
     nwb = tmp_path / "second.nwb"
     session = CollectionSession(RecordingCollection.from_paths([abf, nwb]), cache_limit=1)
     first, second = session.catalog().rows
-    assert session.required_entry("R000002") == session.collection.entries[1]
+    assert session.required_entry("second.nwb") == session.collection.entries[1]
     assert (first.format, second.format) == ("abf", "nwb")
     assert second.sweep_count is None
-    assert session.get_run("R000002") is None
-    active = session.open_recording("R000001")
-    assert session.open_recording("R000001") is active
+    assert session.get_run("second.nwb") is None
+    active = session.open_recording("2021_07_20_0010.abf")
+    assert session.open_recording("2021_07_20_0010.abf") is active
     with pytest.raises(RuntimeError):
-        session.open_recording("R000002")
-    assert session.open_recording("R000001") is active
+        session.open_recording("second.nwb")
+    assert session.open_recording("2021_07_20_0010.abf") is active
     write_nwb(active.recording, nwb)
     wave = weakref.ref(active.recording.sweeps[0].voltage.values)
     run = active.analyze_spikes()
     del active
-    other = session.open_recording("R000002").analyze_spikes(DetectionParameters(dvdt_threshold=30))
+    other = session.open_recording("second.nwb").analyze_spikes(DetectionParameters(dvdt_threshold=30))
     gc.collect()
     assert wave() is None
-    assert session.required_entry("R000001") == session.collection.entries[0]
-    assert session.required_entry("R000002") is None
-    assert session.get_run("R000001") is run
+    assert session.required_entry("2021_07_20_0010.abf") == session.collection.entries[0]
+    assert session.required_entry("second.nwb") is None
+    assert session.get_run("2021_07_20_0010.abf") is run
     assert [row.run_id for row in session.catalog().rows] == [run.run_id, other.run_id]
-    assert session.open_recording("R000001").run is run
-    assert session.open_recording("R000002").run is other
+    assert session.open_recording("2021_07_20_0010.abf").run is run
+    assert session.open_recording("second.nwb").run is other
 
 
 def test_selection_and_change_detection(tmp_path: Path) -> None:
@@ -60,18 +60,20 @@ def test_selection_and_change_detection(tmp_path: Path) -> None:
     session = CollectionSession(RecordingCollection.from_paths([a, b]))
     with pytest.raises(KeyError):
         session.open_recording("unknown")
+    with pytest.raises(ValueError, match="Include the folder"):
+        session.open_recording("same.abf")
     with pytest.raises(ValueError):
         session.set_cache_limit(0)
-    run = session.open_recording("R000001").analyze_spikes()
-    live = session.open_recording("R000002")
+    run = session.open_recording("a/same.abf").analyze_spikes()
+    live = session.open_recording("b/same.abf")
     session.set_cache_limit(1)
     changed = np.zeros((2, 1600))
     changed[-1, -1] = 1.0
     writeABF1(changed, str(a), 10_000, units="mV")
     with pytest.raises(ValueError, match="changed"):
-        session.open_recording("R000001")
-    assert session.get_run("R000001") is run
-    assert session.open_recording("R000002") is live
+        session.open_recording("a/same.abf")
+    assert session.get_run("a/same.abf") is run
+    assert session.open_recording("b/same.abf") is live
 
 
 def test_group_identity_and_lru(tmp_path: Path) -> None:
@@ -101,15 +103,27 @@ def test_group_identity_and_lru(tmp_path: Path) -> None:
     loader.calls = 0
     session = CollectionSession(collection)
     assert [row.accept for row in session.catalog().rows] == [True, True]
-    run = session.open_recording("R000001").analyze_spikes()
+    for index in (None, 2):
+        with pytest.raises(ValueError, match="recording"):
+            session.open_recording("groups.abf", recording_index=index)
+    assert session.get_run("groups.abf") is None and len(session.catalog().rows) == 2
+    loader.calls = 0
+    run = session.open_recording("groups.abf", recording_index=0).analyze_spikes()
     assert [row.item_id for row in session.catalog().rows] == ["R000001", "R000001G2", "R000002"]
     assert [row.accept for row in session.catalog().rows] == [True, False, True]
-    sibling = session.open_recording("R000001G2")
+    sibling = session.open_recording("groups.abf", recording_index=1)
     session.set_cache_limit(1)
-    assert session.open_recording("R000001G2") is sibling
+    assert session.open_recording("groups.abf", recording_index=1) is sibling
     assert loader.calls == 1
-    assert session.open_recording("R000001").run is run
+    assert session.open_recording("groups.abf", recording_index=0).run is run
     assert loader.calls == 2
+    with pytest.raises(ValueError, match="Choose one"):
+        session.open_recording("groups.abf")
+    assert session.filenames == ["groups.abf", "later.abf"]
+    assert session.locate("R000001G2") == ("groups.abf", 1)
+    assert session.locate("R000002") == ("later.abf", 0)
+    with pytest.raises(KeyError):
+        session.locate("R000003")
 
 
 def test_lazy_pools_across_eviction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -125,20 +139,20 @@ def test_lazy_pools_across_eviction(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert not session.get_pooled_table("file").data
     with pytest.raises(KeyError):
         session.get_pooled_table("unknown")
-    session.open_recording("R000001").analyze_spikes()
+    session.open_recording("2021_07_20_0010.abf").analyze_spikes()
     epochs = session.get_pooled_table("epochs")
     spikes = session.get_pooled_table("spikes")
     assert epochs.data and spikes.data
-    session.open_recording("R000002")
+    session.open_recording("second.abf")
     assert session.get_pooled_table("spikes") == spikes
     assert session.get_pooled_table("epochs").data[:len(epochs.data)] == epochs.data
     for name, model in pooling.POOL_MODELS.items():
         table = session.get_pooled_table(name)
         assert table.schema == model.model_json_schema()
         assert len({r["row_id"] for r in table.data}) == len(table.data)
-    assert session.required_entry("R000001") is not None
-    assert session.required_entry("R000002") is None
-    assert session.get_run("R000003") is None
+    assert session.required_entry("2021_07_20_0010.abf") is not None
+    assert session.required_entry("second.abf") is None
+    assert session.get_run("absent.nwb") is None
     calls = []
     original = pooling.iter_rows
 
@@ -164,7 +178,7 @@ def test_firing_and_annotations(tmp_path: Path) -> None:
     other = tmp_path / "second.abf"
     writeABF1(np.zeros((2, 1600)), str(other), 10_000, units="mV")
     session = CollectionSession(RecordingCollection.from_paths([abf, other]), cache_limit=1)
-    active = session.open_recording("R000001")
+    active = session.open_recording("2021_07_20_0010.abf")
     prior = active.analyze_passive(PassiveSettings(role="seal_test"))
     run = active.analyze_firing()
     assert run.provenance.seal_test == prior.provenance.seal_test
@@ -180,9 +194,9 @@ def test_firing_and_annotations(tmp_path: Path) -> None:
         active.update_metadata(unknown="invalid")
     assert active.recording.sweeps is traces
     assert session.catalog().rows[0].condition == "edited"
-    session.open_recording("R000002")
+    session.open_recording("second.abf")
     assert session.get_pooled_table("file").data[0]["condition"] == "edited"
-    restored = session.open_recording("R000001")
+    restored = session.open_recording("2021_07_20_0010.abf")
     assert restored.recording.metadata.condition == "edited"
     assert restored.run is run
     assert restored.update_metadata(condition=None).metadata.condition is None
@@ -213,10 +227,10 @@ def test_metadata_edits_before_opening(tmp_path: Path, monkeypatch: pytest.Monke
         patch.setattr(RecordingCollection, "open_groups", lambda *args: pytest.fail("Unexpected file read"))
         assert shown() == expected
         assert session.catalog().rows[2].species is None  # only the file has it
-    for key, metadata in zip(("R000001", "R000002"), expected):
-        assert session.open_recording(key).recording.metadata == metadata
+    for name, metadata in zip(("edited.nwb", "cleared.nwb"), expected):
+        assert session.open_recording(name).recording.metadata == metadata
         assert shown() == expected
-    assert session.open_recording("R000003").recording.metadata.species == "Mus musculus"
-    assert session.required_entry("R000001") is not None  # evicted
+    assert session.open_recording("plain.nwb").recording.metadata.species == "Mus musculus"
+    assert session.required_entry("edited.nwb") is not None  # evicted
     assert shown() == expected
-    assert session.open_recording("R000001").recording.metadata == expected[0]
+    assert session.open_recording("edited.nwb").recording.metadata == expected[0]

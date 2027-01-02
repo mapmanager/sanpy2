@@ -727,18 +727,18 @@ from sanpy2.collection import RecordingCollection
 from sanpy2.collection_session import CollectionSession
 
 session = CollectionSession(RecordingCollection.from_paths(paths), cache_limit=2)
-item = session.catalog().rows[0].item_id
-run = session.open_recording(item).analyze_spikes()
+filename = session.filenames[0]
+run = session.open_recording(filename).analyze_spikes()
 ```
 
-For on-demand staging, `required_entry(item)` returns the relative source
+For on-demand staging, `required_entry(filename)` returns the relative source
 path on a miss and None on a hit. Stage at the same location on each miss.
 The loader reads all groups of the selected file. The cache limit counts
 resident recordings after each open, not transient loader memory. Borrow
 the returned AnalysisSession per operation. External references can pin
 waveforms beyond eviction and detached sessions no longer update the catalog.
 
-Eviction keeps the row and immutable AnalysisRun. Use `get_run(item)` to
+Eviction keeps the row and immutable AnalysisRun. Use `get_run(filename)` to
 inspect it without reading waveforms. Reopening checks provenance (excluding
 ingestion time), sweep identities, epochs, NWB references and sample buffers
 against an in-memory digest before restoring the original identity and run.

@@ -21,7 +21,9 @@ files do not open, and `reset_column_defaults()` does not convert them.
   Add recording_index for a file that contains several recordings.
   SavedCollection methods also accept a filename, and still accept a recording_id.
   Both classes list the names to use in filenames.
-  BatchResults works the same way in update_metadata, replace_run and get_pooled_tables.
+  BatchResults works the same way in update_metadata, replace_run and get_pooled_tables,
+  and CollectionSession in open_recording, required_entry and get_run. Its locate method
+  finds the filename of a table row.
 - Add RecordingCollection.read_recording(filename). It replaces open(entry) and
   open_selection(selection_key). Remove the selection_key column.
 

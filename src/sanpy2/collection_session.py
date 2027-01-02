@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from sanpy2._filenames import choose_index, match_filename
 from sanpy2.analysis.pooling import POOL_MODELS, Fragment, PooledTable, item_key
 from sanpy2.nicepool.presets import preset_list
 from sanpy2.epochs import EpochTable
@@ -69,6 +70,7 @@ class CollectionSession:
         self.collection = collection
         self._live: OrderedDict[str, AnalysisSession] = OrderedDict()
         self._items: dict[str, _Item] = {}
+        self._files = {name: i for i, name in enumerate(collection.filenames)}
         self._groups = [[item_key(i)] for i in range(len(collection.entries))]
         self._locations = {keys[0]: (i, 0) for i, keys in enumerate(self._groups)}
         self.set_cache_limit(cache_limit)
@@ -125,7 +127,7 @@ class CollectionSession:
         model = POOL_MODELS[name]
         data = []
         for row in self.catalog().rows:
-            run = self.get_run(row.item_id)
+            run = self._run(row.item_id)
             if run is None:
                 continue
             fragment = Fragment(row, run, self._items[row.item_id].epochs)
@@ -134,81 +136,155 @@ class CollectionSession:
         presets = preset_list(self.collection.get_nicepool_presets(name))
         return PooledTable(data, model.model_json_schema(), layout, presets)
 
-    def required_entry(self, item_id: str) -> Path | None:
-        """Return the entry to stage relative to the collection root, or None on cache hit.
+    @property
+    def filenames(self) -> list[str]:
+        """The name of every file, in the order of the collection.
+
+        Each name is one you can use to choose a recording.
+        """
+        return list(self._files)
+
+    def locate(self, item_id: str) -> tuple[str, int]:
+        """Find the recording that a row of catalog() or a pooled table belongs to.
+
+        Use this to open the recording of a row that someone selected on screen:
+
+        ```python
+        filename, index = session.locate(row.item_id)
+        analysis = session.open_recording(filename, recording_index=index)
+        ```
 
         Args:
-            item_id: Stable catalog key.
-
-        Raises:
-            KeyError: Unknown catalog item.
-        """
-        index, _ = self._locations[item_id]
-        return None if item_id in self._live else self.collection.entries[index]
-
-    def get_run(self, item_id: str) -> AnalysisRun | None:
-        """Return a snapshot without ingestion, or None for an unopened group.
-
-        Raises:
-            KeyError: Unknown catalog item.
-        """
-        if item_id not in self._locations:
-            raise KeyError(item_id)
-        if item_id in self._live:
-            return self._live[item_id].run
-        item = self._items.get(item_id)
-        return item.run if item else None
-
-    def open_recording(self, item_id: str) -> AnalysisSession:
-        """Borrow a recording and its current analysis, loading on cache miss.
-
-        Args:
-            item_id: Stable catalog key, independent of display order.
+            item_id: The item_id of the row.
 
         Returns:
-            The resident analysis session. Its recording supplies sweep data.
+            Its filename and recording_index.
 
         Raises:
-            KeyError: Unknown catalog item.
-            RuntimeError: The selected source could not be ingested.
-            ValueError: The source changed since first ingestion.
+            KeyError: No row has this item_id.
         """
-        entry = self.required_entry(item_id)
-        if entry is None:
-            self._live.move_to_end(item_id)
-            return self._live[item_id]
+        file, index = self._locations[item_id]
+        return self.filenames[file], index
 
-        index, selected = self._locations[item_id]
-        groups = self.collection.open_groups(entry)
-        keys = [item_key(index, i) for i in range(len(groups))]
-        first = item_id not in self._items
-        if not groups or (not first and keys != self._groups[index]):
+    def _file(self, filename: str | Path) -> int:
+        """Return the position of a file in the collection."""
+        file = self._files.get(str(filename))
+        if file is None:
+            file = match_filename(filename, (self.collection.root / entry for entry in self.collection.entries))
+        return file
+
+    def _opened_key(self, filename: str | Path, recording_index: int | None) -> str | None:
+        """Return the item ID of a recording, or None if its file was never opened."""
+        keys = self._groups[self._file(filename)]
+        if keys[0] not in self._items:
+            return None
+        return keys[choose_index(filename, len(keys), recording_index)]
+
+    def required_entry(self, filename: str | Path, *, recording_index: int | None = None) -> Path | None:
+        """Return the file that open_recording() will read.
+
+        Use this when the file has to be fetched first, as in a web browser.
+
+        Args:
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+
+        Returns:
+            Path of the file relative to the collection root, or None if the
+            recording is already in memory.
+
+        Raises:
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, or recording_index is missing or
+                too large.
+        """
+        if self._opened_key(filename, recording_index) in self._live:
+            return None
+        return self.collection.entries[self._file(filename)]
+
+    def get_run(self, filename: str | Path, *, recording_index: int | None = None) -> AnalysisRun | None:
+        """Return the analysis of one recording without opening its file.
+
+        Args:
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+
+        Returns:
+            The analysis, or None if the recording was never opened.
+
+        Raises:
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, or recording_index is missing or
+                too large.
+        """
+        key = self._opened_key(filename, recording_index)
+        return None if key is None else self._run(key)
+
+    def _run(self, key: str) -> AnalysisRun | None:
+        """Return the analysis of one table row, or None if it was never opened."""
+        if key in self._live:
+            return self._live[key].run
+        item = self._items.get(key)
+        return item.run if item else None
+
+    def open_recording(self, filename: str | Path, *, recording_index: int | None = None) -> AnalysisSession:
+        """Open one recording with its current analysis.
+
+        The file is read only if the recording is not in memory.
+
+        Args:
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+
+        Returns:
+            The recording and its analysis, as an
+            [AnalysisSession][sanpy2.native_analysis.analyzer.AnalysisSession].
+
+        Raises:
+            KeyError: The collection has no such recording.
+            RuntimeError: The file could not be opened.
+            ValueError: Several recordings match, recording_index is missing or too
+                large, or the file changed since it was first opened.
+        """
+        key = self._opened_key(filename, recording_index)
+        if key in self._live:
+            self._live.move_to_end(key)
+            return self._live[key]
+
+        file = self._file(filename)
+        groups = self.collection.open_groups(self.collection.entries[file])
+        keys = [item_key(file, i) for i in range(len(groups))]
+        if not groups or (key is not None and keys != self._groups[file]):
             raise ValueError("Recording groups changed")
-        if first:
+        if key is None:
+            key = keys[choose_index(filename, len(groups), recording_index)]
             # The loader already materialized sibling groups. Reuse them up to
             # the cache limit, keeping the selected group most recent.
-            sessions = [AnalysisSession(recording) for recording in groups]
-            items = [
-                _Item(r.to_row(), _signature(r), {s.sweep_id: s.epochs for s in r.sweeps}, r.metadata)
-                for r in groups
-            ]
-            for i, key in enumerate(keys):
-                self._locations[key] = (index, i)
-                self._items[key] = items[i]
-                self._live[key] = sessions[i]
-            self._groups[index] = keys
-            self._live.move_to_end(item_id)
+            for i, recording in enumerate(groups):
+                self._locations[keys[i]] = (file, i)
+                self._items[keys[i]] = _Item(
+                    recording.to_row(), _signature(recording),
+                    {s.sweep_id: s.epochs for s in recording.sweeps}, recording.metadata)
+                self._live[keys[i]] = AnalysisSession(recording)
+            self._groups[file] = keys
+            self._live.move_to_end(key)
         else:
-            recording = groups[selected]
-            item = self._items[item_id]
+            recording = groups[keys.index(key)]
+            item = self._items[key]
             if _signature(recording) != item.signature:
-                raise ValueError(f"Recording inputs changed for {item_id}")
+                raise ValueError(f"Recording inputs changed for {filename}")
             # Loaders allocate fresh UUIDs and ingestion times on every read.
             run = item.run
             assert run is not None
             recording = replace(recording, recording_id=run.recording_id,
                                 source=run.provenance.source, metadata=item.metadata)
-            self._live[item_id] = AnalysisSession(recording, run=run)
+            self._live[key] = AnalysisSession(recording, run=run)
             item.run = None
         self.set_cache_limit(self._limit)
-        return self._live[item_id]
+        return self._live[key]

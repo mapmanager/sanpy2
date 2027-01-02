@@ -45,7 +45,7 @@ from sanpy2.collection_session import CollectionSession
 from sanpy2.native_analysis.filtering import compute_dvdt
 
 session = CollectionSession(RecordingCollection.from_paths([str(Path("input.abf").resolve())]))
-analysis = session.open_recording(session.catalog().rows[0].item_id)
+analysis = session.open_recording(session.filenames[0])
 compute_dvdt(analysis.recording.sweeps[0].voltage)
 loaded = {"scipy", "pynwb", "hdmf"} & sys.modules.keys()
 assert not loaded, loaded

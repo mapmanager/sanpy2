@@ -22,7 +22,7 @@ import pandas as pd
 import yaml
 
 from sanpy2._collection_writer import collection_row, publish_collection, save_group, write_pools, write_visibility
-from sanpy2._filenames import find_row, match_filename, row_filenames, short_names
+from sanpy2._filenames import choose_index, find_row, match_filename, row_filenames, short_names
 from sanpy2._file_tables import file_table_model, is_file_table, refresh_file_tables, write_file_table
 from sanpy2._storage import _csv_read, _csv_write, _write_schemas, compress_pool
 from sanpy2.analysis.epoch_inference import infer_epoch_roles
@@ -193,9 +193,8 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     _layouts: dict[str, Layout] = field(default_factory=dict, init=False, compare=False, repr=False)
     _overrides: dict[tuple[Path, int], dict[str, str | bool | None]] = field(
         default_factory=dict, init=False, compare=False, repr=False)
-
-    def __post_init__(self) -> None:
-        """Allocate catalog-scoped keys independent of displayed row order."""
+    # How many recordings each file has, for the files that have been opened.
+    _counts: dict[Path, int] = field(default_factory=dict, init=False, compare=False, repr=False)
 
     @classmethod
     def from_paths(cls, paths: Iterable[str | Path], *, registry: LoaderRegistry | None = None) -> Self:
@@ -430,7 +429,8 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
                 too large.
             RuntimeError: The file could not be opened.
         """
-        return self._locate(filename, recording_index)[2]
+        entry, group, recording = self._locate(filename, recording_index)
+        return recording or self.open_groups(entry)[group]
 
     def update_metadata(self, filename: str | Path, *, recording_index: int | None = None,
                         **changes: str | bool | None) -> ExperimentalMetadata:
@@ -463,7 +463,11 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
             that has already run keep the metadata they had.
         """
         entry, group, recording = self._locate(filename, recording_index)
-        metadata = recording.update_metadata(**changes).metadata
+        current = self._overrides.get((entry, group), {})
+        if current.keys() != ExperimentalMetadata.model_fields.keys():
+            # Some fields still come from the file. After clear_metadata() none do.
+            current = (recording or self.open_groups(entry)[group]).metadata.model_dump()
+        metadata = ExperimentalMetadata.model_validate({**current, **changes})
         self._overrides.setdefault((entry, group), {}).update(changes)
         return metadata
 
@@ -492,26 +496,23 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
         """Return the full path of each file, which a filename is matched against."""
         return [self.root / entry for entry in self.entries]
 
-    def _locate(self, filename: str | Path, recording_index: int | None) -> tuple[Path, int, Recording]:
-        """Open the one recording that a filename and index refer to.
+    def _locate(self, filename: str | Path, recording_index: int | None) -> tuple[Path, int, Recording | None]:
+        """Find the one recording that a filename and index refer to.
+
+        A file is opened here only the first time, to count its recordings.
 
         Returns:
-            Its file, its position in the file and the recording.
+            Its file, its position in the file, and the recording if the file was
+            opened.
 
         Raises:
             KeyError: The collection has no such file.
             ValueError: The filename or index does not choose one recording.
         """
         entry = self.entries[match_filename(filename, self._paths())]
-        groups = self.open_groups(entry)
-        if recording_index is None:
-            if len(groups) > 1:
-                raise ValueError(f"{entry} contains {len(groups)} recordings. Choose one with recording_index.")
-            recording_index = 0
-        if not 0 <= recording_index < len(groups):
-            raise ValueError(f"recording_index {recording_index} is out of range. "
-                             f"{entry} contains {len(groups)} recording(s).")
-        return entry, recording_index, groups[recording_index]
+        groups = None if entry in self._counts else self.open_groups(entry)
+        group = choose_index(entry, self._counts[entry], recording_index)
+        return entry, group, groups[group] if groups else None
 
     def _annotate(self, entry: Path, group: int, recording: Recording) -> Recording:
         changes = self._overrides.get((entry, group))
@@ -529,6 +530,7 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
                 groups = self.registry.open_recordings(self.root / entry)
                 if self.dandiset_metadata is not None:
                     groups = tuple(self._with_dandiset(group, entry) for group in groups)
+            self._counts[entry] = len(groups)
             return tuple(self._annotate(entry, i, infer_epoch_roles(rec))
                          for i, rec in enumerate(groups))
         except Exception as exc:

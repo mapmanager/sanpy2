@@ -159,3 +159,25 @@ def test_one_of_several_results(tmp_path: Path) -> None:
     results.replace_run("pair.abf", run, recording_index=1)
     with pytest.raises(ValueError, match="does not match"):
         results.replace_run("pair.abf", run, recording_index=0)
+
+
+def test_each_file_is_read_once(tmp_path: Path, monkeypatch) -> None:
+    """Clear and then set metadata without opening a file a second time."""
+    _write(tmp_path / "a.abf")
+    _write(tmp_path / "b.abf")
+    collection = RecordingCollection.from_folder(tmp_path)
+    opened = []
+    open_groups = RecordingCollection.open_groups
+    monkeypatch.setattr(RecordingCollection, "open_groups",
+                        lambda self, entry: opened.append(entry.name) or open_groups(self, entry))
+    collection.clear_metadata("a.abf")
+    collection.clear_metadata("a.abf")
+    assert collection.update_metadata("a.abf", condition="drug").condition == "drug"
+    assert collection.update_metadata("a.abf", sex="F").condition == "drug"
+    for changes in ({"unknown": "x"}, {"condition": 3}):
+        with pytest.raises(ValueError):
+            collection.update_metadata("a.abf", **changes)
+    assert opened == ["a.abf"]
+    collection.update_metadata("b.abf", condition="wash")
+    assert opened == ["a.abf", "b.abf"]
+    assert collection.get_collection_df().condition.tolist() == ["drug", "wash"]

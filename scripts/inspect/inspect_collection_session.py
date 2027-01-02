@@ -13,7 +13,7 @@ if __name__ == "__main__":
     parser.add_argument("paths", nargs=2, type=Path)
     args = parser.parse_args()
     session = CollectionSession(RecordingCollection.from_paths(args.paths), cache_limit=1)
-    first, second = (row.item_id for row in session.catalog().rows)
+    first, second = session.filenames
     active = session.open_recording(first)
     active.update_metadata(condition="example")
     active.analyze_passive(SealTestSettings())
