@@ -103,10 +103,27 @@ def _publish_recording(path: Path, root: zarr.Group) -> None:
 
 
 class NativeStore:
-    """Persist normalized recordings and append analysis runs to a local store.
+    """Save one recording and its analysis, and open them again.
 
-    This provisional storage format assumes one writer at a time. Run metadata
-    and CSV files are published before the root index exposes the run.
+    ```python
+    store = NativeStore("my-recording.zarr")
+    store.create(recording)
+    store.append_run(run)
+    ```
+
+    Open it later with the same path:
+
+    ```python
+    store = NativeStore("my-recording.zarr")
+    recording = store.read_recording()
+    run = store.read_run(store.run_ids()[-1])
+    ```
+
+    To save several recordings together, use
+    [RecordingCollection][sanpy2.collection.RecordingCollection].
+
+    Args:
+        path: Folder of the saved recording.
     """
 
     def __init__(self, path: Path) -> None:
@@ -114,12 +131,25 @@ class NativeStore:
         self.path = Path(path)
 
     def create(self, recording: Recording, *, waveform_backend: WaveformBackend = DEFAULT_WAVEFORM_BACKEND) -> None:
-        """Write a new store with its original provenance and empty run index.
+        """Save a recording to a new folder, without analysis.
 
         Args:
-            recording: In-memory recording to persist.
-            waveform_backend: Store samples as Zarr arrays or a validated NWB file.
-                Both retain independent editable native annotations.
+            recording: Recording to save.
+            waveform_backend: File format for the voltage and current. Choose one:
+
+                - `"nwb"` (default): [Neurodata Without Borders](https://www.nwb.org),
+                  a standard format that other software can open.
+                - `"zarr"`: SanPy2's own format, which stores the samples as
+                  [Zarr](https://zarr.dev) arrays.
+
+        Raises:
+            FileExistsError: The folder already exists.
+            ValueError: The format is unknown, or NWB was chosen for a recording
+                without an acquisition time.
+
+        Note:
+            NWB requires the time the recording was acquired. Use `"zarr"` for a
+            recording that does not have one.
         """
         if waveform_backend not in ("zarr", "nwb"):
             raise ValueError("Expected zarr or nwb waveform backend")
@@ -225,17 +255,25 @@ class NativeStore:
         )
 
     def update_metadata(self, metadata: ExperimentalMetadata | None = None, **changes: str | bool | None) -> ExperimentalMetadata:
-        """Validate and persist selected annotations without changing any runs.
+        """Set experimental metadata of the saved recording.
 
         Args:
-            metadata: Complete replacement, mutually exclusive with keyword edits.
-            **changes: ExperimentalMetadata fields to replace. None clears a field.
+            metadata: A complete ExperimentalMetadata that replaces the existing
+                one. Use this or changes, not both.
+            **changes: Fields of
+                [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata] to set, such
+                as condition. Use None to clear a field.
 
         Returns:
-            The complete metadata after the edit.
+            All experimental metadata of the recording.
 
         Raises:
-            ValueError: The storage layout, field names or values are invalid.
+            ValueError: ExperimentalMetadata has no such field, or the value is
+                invalid.
+
+        Note:
+            The change is written to disk immediately. A recording you have already
+            opened keeps its old values until you read it again.
         """
         data = self._root("r+")["sanpy2/recording"]
         if metadata is not None and changes:
@@ -246,7 +284,15 @@ class NativeStore:
         return metadata
 
     def read_recording(self) -> Recording:
-        """Reopen waveform samples, epochs, metadata, and original source."""
+        """Open the saved recording, including its voltage and current.
+
+        Returns:
+            The recording, as it was saved and with any later metadata changes.
+
+        Raises:
+            ValueError: The folder was made by an incompatible version of SanPy2, or
+                is damaged.
+        """
         root = self._root()
         data = root["sanpy2/recording"]
         waveforms = {}
@@ -296,11 +342,25 @@ class NativeStore:
         )
 
     def run_ids(self) -> tuple[str, ...]:
-        """Return the published run identifiers in append order."""
+        """List the IDs of the saved analyses, oldest first.
+
+        Returns:
+            One ID for each analysis. It is empty if there are none.
+        """
         return tuple(self._root().attrs["run_ids"])
 
     def append_run(self, run: AnalysisRun) -> None:
-        """Append a fully written run and update the index last."""
+        """Save an analysis of the recording.
+
+        Earlier analyses are kept, so you can save several and compare them.
+
+        Args:
+            run: Analysis to save.
+
+        Raises:
+            FileExistsError: This analysis is already saved.
+            ValueError: The analysis belongs to another recording.
+        """
         if not isinstance(run, AnalysisRun):
             raise TypeError("Expected a native AnalysisRun")
         root = self._root("r+")
@@ -343,10 +403,9 @@ class NativeStore:
                 raise
 
     def clear_analysis(self) -> None:
-        """Permanently delete every run on disk, including spikes, QC, passive and FI.
+        """Permanently delete every saved analysis of the recording.
 
-        Waveforms, epochs and metadata are unchanged. Runs from an older
-        results version are deleted without being read.
+        The recording and its metadata are kept.
         """
         root = self._root("r+")
         root.attrs["run_ids"] = []
@@ -356,7 +415,19 @@ class NativeStore:
                 shutil.rmtree(path)
 
     def read_run(self, run_id: str) -> AnalysisRun:
-        """Read a published run and validate its metadata, CSV, and row links."""
+        """Read one saved analysis.
+
+        Args:
+            run_id: Analysis to read, from run_ids().
+
+        Returns:
+            The analysis, including the settings it used.
+
+        Raises:
+            KeyError: There is no such analysis.
+            ValueError: The results are damaged or were made by an incompatible
+                version of SanPy2.
+        """
         root = self._root()
         attrs = self._run_group(root, run_id).attrs.asdict()
         attrs.pop("results_schema_version")

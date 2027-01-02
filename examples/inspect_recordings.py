@@ -1,8 +1,7 @@
 """Discover local recordings, then open and inspect each one.
 
 Edit FOLDER and MAX_DEPTH below and run this file from your SanPy2 checkout.
-Discovery is separate from opening: the collection first lists matching paths,
-and opening an entry loads its recording data.
+The collection first lists the names of the files without opening them.
 """
 
 from pathlib import Path
@@ -19,14 +18,13 @@ MAX_DEPTH = 1  # 0 = this folder only. 1 also searches its immediate subfolders.
 def inspect_folder(folder: Path, max_depth: int) -> None:
     """Print recording and sweep metadata for a local folder collection."""
     collection = RecordingCollection.from_folder(folder, max_depth=max_depth)
-    print(f"{len(collection.entries)} recording file(s) in {collection.root}")
+    print(f"{len(collection.filenames)} recording file(s) in {collection.root}")
 
-    # Entries are paths relative to the collection root. Open them one at a time.
-    for entry in collection.entries:
-        print(f"\n{entry}")
+    for filename in collection.filenames:
+        print(f"\n{filename}")
         try:
-            recording = collection.open(entry)
-        except (OSError, ValueError) as exc:
+            recording = collection.read_recording(filename)
+        except (RuntimeError, ValueError) as exc:
             print(f"  Could not open: {exc}")
             continue
         print(f"  Source: {recording.source.locator}")

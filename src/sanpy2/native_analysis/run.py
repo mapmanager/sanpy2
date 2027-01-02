@@ -136,16 +136,29 @@ class RunMetadata(Model):
 
 
 class AnalysisRun(RunMetadata):
-    """Represent an immutable snapshot of one recording's analysis.
+    """The results of analyzing one recording.
 
-    Each SweepResult owns its events, passive responses, QC and FI step.
-    The run owns the recording-wide FI summary and derives file totals
-    from sweep outcomes. RunMetadata links these results to the effective
-    settings and the software used for each retained step.
+    Get the results as pandas tables:
 
-    Use get_sweep() with a source sweep ID or to_tables() for scalar rows.
-    Waveforms remain on the Recording. Call check_recording() before
-    combining a loaded snapshot with its source traces.
+    ```python
+    tables = run.to_tables()
+    tables.spikes
+    ```
+
+    Attributes:
+        settings: The settings that were used, as
+            [AnalysisSettings][sanpy2.native_analysis.settings.AnalysisSettings].
+        provenance: When each measurement was made and with which version of
+            SanPy2.
+        sweeps: The results of each sweep.
+        fi: The f-I fit, or None if it was not requested.
+        file: The number of spikes, and the number of sweeps that were analyzed,
+            failed or left out.
+        run_id: Identifier of these results.
+        recording_id: Identifier of the recording.
+
+    Note:
+        Results never change. Analyzing again gives a new AnalysisRun.
     """
 
     issues: tuple[AnalysisIssue, ...] = ()
@@ -222,16 +235,16 @@ class AnalysisRun(RunMetadata):
                 raise ValueError("Analysis exclusions disagree with source. Regenerate this run.")
 
     def get_sweep(self, sweep_id: int) -> SweepResult:
-        """Find a result by identifier, independent of its position.
+        """Get the results of one sweep by its ID.
 
         Args:
-            sweep_id: Source sweep identifier.
+            sweep_id: ID of the sweep, as in the sweep_id column of the tables.
 
         Returns:
-            Matching sweep result.
+            The results of the sweep.
 
         Raises:
-            KeyError: No sweep has this identifier.
+            KeyError: The recording has no such sweep.
         """
         for sweep in self.sweeps:
             if sweep.sweep_id == sweep_id:
@@ -283,7 +296,12 @@ class AnalysisRun(RunMetadata):
         return ROW_MODELS[name].model_json_schema()
 
     def to_tables(self) -> "AnalysisTables":
-        """Build independent pandas snapshots on demand."""
+        """Get the results as pandas tables.
+
+        Returns:
+            The tables, as [AnalysisTables][sanpy2.native_analysis.tables.AnalysisTables].
+            Changing a table does not change the results.
+        """
         from sanpy2.native_analysis.tables import analysis_tables
 
         return analysis_tables(self)

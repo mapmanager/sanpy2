@@ -34,7 +34,7 @@ def saved(tmp_path: Path) -> SavedCollection:
     for name in ("a", "b"):
         writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
     catalog = RecordingCollection.from_folder(tmp_path)
-    catalog.update_metadata("R000001", animal_id="007")
+    catalog.update_metadata("a.abf", animal_id="007")
     root = tmp_path / "batch"
     list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
     return SavedCollection.open(root)

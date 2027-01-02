@@ -46,17 +46,26 @@ def _analyze_sweep(sweep: Sweep, parameters: DetectionParameters, previous: Swee
 
 
 def analyze(recording: Recording, settings: AnalysisSettings = AnalysisSettings()) -> AnalysisRun:
-    """Analyze every sweep in source order and retain partial measurements.
+    """Analyze one recording.
+
+    ```python
+    run = analyze(recording, AnalysisSettings.all_steps())
+    spikes = run.to_tables().spikes
+    ```
 
     Args:
-        recording: Loaded recording with complete epoch coverage.
-        settings: Effective settings shared by all sweeps.
+        recording: Recording to analyze.
+        settings: Which measurements to make, as
+            [AnalysisSettings][sanpy2.native_analysis.settings.AnalysisSettings]. The
+            default only detects spikes. Use AnalysisSettings.all_steps() to make
+            every measurement.
 
     Returns:
-        An immutable run. Inspect sweep issues for trace-specific failures.
+        The results, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun].
 
-    Raises:
-        ValueError: Inconsistent epoch coverage or invalid measurement data.
+    Note:
+        A sweep that cannot be analyzed does not stop the others. The issues
+        table says what went wrong.
     """
     return _apply_steps(recording, settings, _empty_run(recording))
 
@@ -242,16 +251,33 @@ def analyze_qc(recording: Recording, settings: QcSettings = QcSettings(), *,
 
 
 class AnalysisSession:
-    """Manage successive analysis snapshots for one recording.
+    """Analyze one recording step by step, and change the settings as you go.
 
-    Each analysis method returns a new AnalysisRun and makes it current.
-    Keep a reference to an earlier run to compare settings or measurements.
-    Rerunning detection clears FI and stimulus passive results while retaining
-    seal tests and QC.
+    Use this to try different settings. To make every measurement once, use
+    analyze().
 
-    Attributes:
-        recording: Source of voltage, command and epoch data.
-        run: Current snapshot, initially empty unless supplied by the caller.
+    ```python
+    session = AnalysisSession(recording)
+    session.analyze_spikes(DetectionParameters(dvdt_threshold=15))
+    session.analyze_fi()
+    session.run.to_tables().fi
+    ```
+
+    Each method returns the results so far as an
+    [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun], which is also available
+    as session.run.
+
+    Args:
+        recording: Recording to analyze.
+        run: Earlier results to continue from. The default starts with none.
+
+    Raises:
+        ValueError: The results belong to another recording.
+
+    Note:
+        Detecting spikes again clears the f-I results and the passive
+        measurements of the stimulus, because both depend on the spikes. Run
+        those steps again afterwards.
     """
 
     def __init__(self, recording: Recording, run: AnalysisRun | None = None) -> None:
@@ -266,32 +292,35 @@ class AnalysisSession:
         self.run = run if run is not None else _empty_run(recording)
 
     def update_metadata(self, **changes: str | bool | None) -> Recording:
-        """Apply validated annotations without replacing waveforms or results.
+        """Set experimental metadata of the recording, such as the condition.
 
         Args:
-            **changes: Experimental fields to replace. None clears a field.
+            **changes: Fields of
+                [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata] to set.
+                Use None to clear a field.
 
         Returns:
-            The updated session recording.
+            The changed recording, which is also available as session.recording.
 
         Raises:
-            ValueError: A field or value is invalid.
+            ValueError: ExperimentalMetadata has no such field, or the value is
+                invalid.
         """
         self.recording = self.recording.update_metadata(**changes)
         return self.recording
 
     def analyze_firing(self, parameters: DetectionParameters = DetectionParameters()) -> AnalysisRun:
-        """Refresh QC, spikes, spike-free stimulus passive measurements and FI.
+        """Detect spikes, then measure everything that depends on them.
+
+        This also measures the baseline of each sweep. Results for the seal test are
+        kept. The other measurements use their default settings.
 
         Args:
-            parameters: Spike detection settings for all sweeps.
+            parameters: What counts as a spike. The default uses the default
+                DetectionParameters.
 
         Returns:
-            The completed snapshot, retaining any independent seal-test results.
-
-        Raises:
-            ValueError: Invalid settings or inconsistent recording data. The
-                session keeps its previous run if a step raises.
+            The results so far.
         """
         settings = AnalysisSettings(
             detection=parameters, qc=QcSettings(), stim_passive=PassiveSettings(role="stim"),
@@ -301,55 +330,67 @@ class AnalysisSession:
         return self.run
 
     def analyze_fi(self, settings: FiSettings = FiSettings()) -> AnalysisRun:
-        """Summarize stimulus firing and replace the current FI fit.
+        """Measure the firing rate at each current step and fit the f-I curve.
 
         Args:
-            settings: Pulse selection and optional fit bounds.
+            settings: Which currents to fit. The default uses the default
+                FiSettings.
 
         Returns:
-            Updated snapshot, also accessible as session.run.
+            The results so far.
 
         Raises:
-            ValueError: Spike detection has not run.
+            ValueError: Spikes have not been detected. Run analyze_spikes() first.
         """
         self.run = analyze_fi(self.recording, settings, run=self.run)
         return self.run
 
     def analyze_qc(self, settings: QcSettings = QcSettings()) -> AnalysisRun:
-        """Measure raw baseline stability independently of all other steps.
+        """Measure the noise and drift of each sweep's baseline.
 
         Args:
-            settings: Timing for the initial and final windows.
+            settings: Where to measure the baseline. The default uses the default
+                QcSettings.
 
         Returns:
-            Updated snapshot, also accessible as session.run.
+            The results so far.
         """
         self.run = analyze_qc(self.recording, settings, run=self.run)
         return self.run
 
     def analyze_spikes(self, parameters: DetectionParameters = DetectionParameters()) -> AnalysisRun:
-        """Replace the current snapshot after a successful analysis call.
+        """Detect spikes and measure their features.
 
         Args:
-            parameters: Settings for the new detection pass.
+            parameters: What counts as a spike. The default uses the default
+                DetectionParameters.
 
         Returns:
-            The new snapshot, also accessible as session.run.
+            The results so far.
         """
         self.run = analyze_spikes(self.recording, parameters, run=self.run)
         return self.run
 
     def analyze_passive(self, settings: PassiveSettings) -> AnalysisRun:
-        """Measure the selected role and retain the other role and spikes.
+        """Measure input resistance, time constant and sag.
+
+        ```python
+        session.analyze_passive(PassiveSettings(role="seal_test"))
+        ```
 
         Args:
-            settings: Selection and measurement settings for one role.
+            settings: Which pulse to measure. Its role is one of:
+
+                - `"seal_test"`: the small test pulse.
+                - `"stim"`: the main current step, on sweeps where it causes no
+                  spikes.
 
         Returns:
-            The updated session snapshot.
+            The results so far. Results for the other role are kept.
 
         Raises:
-            ValueError: Stimulus selection requested before spike detection.
+            ValueError: The role is `"stim"` and spikes have not been detected. Run
+                analyze_spikes() first.
         """
         self.run = analyze_passive(self.recording, settings, run=self.run)
         return self.run

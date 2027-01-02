@@ -129,13 +129,13 @@ catalog = RecordingCollection.from_folder("tests/data/abf")
 results = CollectionAnalyzer().collect(catalog)
 print(results.get_batch_report_df()[["entry", "batch_status", "detection_coverage", "spike_count", "error"]])
 tables = results.get_pooled_tables()
-print(tables.spikes[["item_id", "sweep_id", "threshold_mv"]])
+print(tables.spikes[["filename", "sweep_id", "threshold_mv"]])
 ```
 
 The default batch measures spikes, QC, seal tests, passive responses to spike-free
 stimuli and FI. Inspect `tables.issues` for diagnostics. Use `tables.fi_steps` for
-current versus frequency and `tables.fi` for one fit per recording. Select a
-recording with `item_id` and a sweep with `(item_id, sweep_id)`.
+current versus frequency and `tables.fi` for one fit per recording. The
+`filename` column says which recording each row belongs to.
 
 For spikes alone pass `settings=AnalysisSettings()` from
 `sanpy2.native_analysis.settings`. The CLI accepts `--no-passive` to retain QC,
@@ -150,16 +150,15 @@ for a complete example.
 ```python
 from sanpy2.collection import RecordingCollection, SavedCollection
 
-catalog = RecordingCollection.from_folder("tests/data/abf")
-print(catalog.get_collection_df()[["item_id", "filename"]])
-catalog.update_metadata("R000001", treatment="Example")
-saved = catalog.save("example-collection")  # choose a new destination
-key = saved.get_collection_df().iloc[0].recording_id
-saved.update_metadata(key, condition="example")
+collection = RecordingCollection.from_folder("tests/data/abf")
+print(collection.filenames)  # the names you can use below
+collection.update_metadata("19114000.abf", treatment="Example")
+saved = collection.save("example-collection")  # choose a new destination
+saved.update_metadata("19114000.abf", condition="example")
 reopened = SavedCollection.open("example-collection")
 print(reopened.get_collection_df()[["filename", "condition"]])
-recording = reopened.read_recording(key)
-assert reopened.read_run(key) is None
+recording = reopened.read_recording("19114000.abf")
+assert reopened.read_run("19114000.abf") is None
 ```
 
 Each recording's waveforms default to standard NWB. Use

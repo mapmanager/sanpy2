@@ -22,37 +22,38 @@ if TYPE_CHECKING:
 
 
 class ExperimentalMetadata(Model):
-    """User-editable annotations shared by all sweeps of one recording.
+    """Describe the experiment behind one recording, such as its animal and condition.
 
-    These fields become columns in the collection and every pooled table. The
-    NWB loader copies animal_id (from subject_id), species, age, sex, genotype
-    and strain as reported. accept starts as True. All other fields start as
-    None and are set by the user. SanPy2 never infers a value from a path or
-    free text.
+    Set these fields with update_metadata(). They become columns in the tables
+    from get_collection_df() and get_pooled_tables(), so you can group and compare
+    recordings by them.
 
-    IDs are opaque labels. Within a dataset, identify a slice by animal and
-    slice, and a cell by animal, slice and cell. Values may repeat across
-    recordings. Condition and treatment label the experimental state.
+    When you open an NWB file, SanPy2 fills in animal_id, species, age, sex,
+    genotype and strain if the file has them. An ABF file has none of these
+    fields. SanPy2 never guesses a value from a filename or folder.
+
+    An ID can repeat. Two animals can both have a cell "1", so use animal_id,
+    slice_id and cell_id together to identify a cell.
     """
 
-    animal_id: str | None = field_info("Animal identifier within the dataset.", "Preparation", default=None)
-    slice_id: str | None = field_info("Slice identifier within the animal.", "Preparation", default=None)
-    cell_id: str | None = field_info("Cell identifier within the slice.", "Preparation", default=None)
-    condition: str | None = field_info("User-defined recording group, e.g. baseline.", "Grouping", default=None)
-    treatment: str | None = field_info("User-defined recording group, e.g. vehicle.", "Grouping", default=None)
+    animal_id: str | None = field_info("Animal the recording came from.", "Preparation", default=None)
+    slice_id: str | None = field_info("Tissue slice from that animal.", "Preparation", default=None)
+    cell_id: str | None = field_info("Cell in that slice.", "Preparation", default=None)
+    condition: str | None = field_info("Experimental condition, such as control or baseline.", "Grouping", default=None)
+    treatment: str | None = field_info("Treatment given, such as vehicle or a drug.", "Grouping", default=None)
 
-    user_1: str | None = field_info("Experimenter-defined recording label 1, no prescribed meaning.", "Grouping", default=None)
-    user_2: str | None = field_info("Experimenter-defined recording label 2, no prescribed meaning.", "Grouping", default=None)
-    user_3: str | None = field_info("Experimenter-defined recording label 3, no prescribed meaning.", "Grouping", default=None)
-    species: str | None = field_info("Reported subject species, e.g. Mus musculus.", "Preparation", default=None)
-    age: str | None = field_info("Age with units, as reported.", "Preparation", default=None)
-    sex: str | None = field_info("Reported sex.", "Preparation", default=None)
-    genotype: str | None = field_info("Reported genotype.", "Preparation", default=None)
-    strain: str | None = field_info("Reported strain.", "Preparation", default=None)
-    cell_type: str | None = field_info("Reported cell type.", "Preparation", default=None)
-    region: str | None = field_info("Reported anatomical region.", "Preparation", default=None)
+    user_1: str | None = field_info("For anything the other fields do not cover. You decide what it means.", "Grouping", default=None)
+    user_2: str | None = field_info("A second field for your own use.", "Grouping", default=None)
+    user_3: str | None = field_info("A third field for your own use.", "Grouping", default=None)
+    species: str | None = field_info("Species of the animal, such as Mus musculus.", "Preparation", default=None)
+    age: str | None = field_info("Age of the animal, including units.", "Preparation", default=None)
+    sex: str | None = field_info("Sex of the animal.", "Preparation", default=None)
+    genotype: str | None = field_info("Genotype of the animal.", "Preparation", default=None)
+    strain: str | None = field_info("Strain of the animal.", "Preparation", default=None)
+    cell_type: str | None = field_info("Type of cell, such as pyramidal.", "Preparation", default=None)
+    region: str | None = field_info("Anatomical region the cell came from.", "Preparation", default=None)
     accept: bool = field_info(
-        "User decision to use this recording. SanPy2 does not filter on it. Select files yourself before analysis.",
+        "Whether you want to use this recording. SanPy2 stores your choice but analyzes the recording either way.",
         "Grouping", default=True)
 
 
@@ -94,11 +95,16 @@ class SourceProvenance(Model, title="Source provenance"):
 
 
 class AcquisitionMetadata(Model, title="Acquisition metadata"):
-    """Describe one recording session independently of the source file.
+    """The date, equipment and similar details of a recording.
 
-    Session start is the experiment clock, never the ingestion clock. ABF
-    usually supplies local wall time without an offset. A separate timestamp
-    reference, when present, is the origin of all sweep offsets.
+    SanPy2 fills in the fields the file reports and includes them when you export
+    to NWB. Change them with Recording.update_acquisition(). Animal, cell and
+    condition belong in
+    [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata].
+
+    Note:
+        An ABF file often gives a time without a time zone. Before you export,
+        set session_start_time with the time zone of the lab that recorded it.
     """
 
     session_start_time: datetime | None = field_info("Original session start, possibly local without timezone.", "Timing", default=None)
@@ -218,7 +224,16 @@ class NwbSweepSource(Model):
 
 @dataclass(frozen=True)
 class Trace:
-    """Hold adjacent samples on an explicit sweep-relative time axis."""
+    """The samples of one voltage or current signal.
+
+    Attributes:
+        time_s: Time of each sample in seconds, from the start of the sweep.
+        values: Value of each sample, in mV for voltage and pA for current.
+
+    Note:
+        Voltage and current can have different sampling rates, so plot each
+        against its own time_s.
+    """
 
     time_s: NDArray[np.floating]
     values: NDArray[np.floating]
@@ -251,7 +266,18 @@ class Trace:
 
 @dataclass(frozen=True)
 class Sweep:
-    """Hold one voltage response, optional command, and complete epoch coverage."""
+    """One sweep of a recording, with its voltage and current.
+
+    Attributes:
+        sweep_id: ID of the sweep within the recording.
+        voltage: The recorded voltage, as a Trace in mV.
+        current: The command current, as a Trace in pA, or None if the file does
+            not include it.
+        epochs: The parts of the sweep, as an EpochTable.
+        loader_issue: Why the sweep is left out of the analysis, or None. This
+            happens when an NWB file holds an incomplete voltage response.
+        acquisition: The time and amplifier settings reported for the sweep.
+    """
 
     sweep_id: int
     voltage: Trace
@@ -328,7 +354,7 @@ _COLLECTION_COLUMNS = {
 class _RecordingSummary(ExperimentalMetadata):
     """Describe a catalog asset or a resolved recording in a collection table."""
 
-    item_id: str | None = field_info("Stable collection-local recording key.", "Identity", default=None)
+    item_id: str | None = field_info("Key that joins the tables of one collection. It can change when files are added.", "Identity", default=None)
     detection_coverage: DetectionCoverage = field_info("Detection coverage across sweeps.", "Analysis", default="not_run")
     filename: str | None = field_info("Original file name.", "Source", default=None)
     source: str = field_info("Original path or URL retained for provenance.", "Source", gui_visible_by_default=False)
@@ -394,7 +420,7 @@ class SavedRecordingRow(_RecordingSummary):
     @classmethod
     def from_row(cls, row: RecordingRow, path: str) -> SavedRecordingRow:
         """Validate a resolved summary before publishing or refreshing its link."""
-        return cls(**row.model_dump(exclude={"selection_key", "discovery_path"}), discovery_path=path)
+        return cls(**row.model_dump(exclude={"discovery_path"}), discovery_path=path)
 
 
 class RecordingRow(_RecordingSummary):
@@ -406,7 +432,6 @@ class RecordingRow(_RecordingSummary):
 
     discovery_path: str | None = field_info(
         "Relative path to the saved recording discovery JSON.", "Source", default=None, gui_visible_by_default=False)
-    selection_key: str | None = field_info("Catalog selection identifier.", "Source", default=None, gui_visible_by_default=False)
     recording_id: str | None = field_info("Loaded recording identifier.", "Source", default=None, gui_visible_by_default=False)
     run_id: str | None = field_info("Selected analysis run.", "Analysis", default=None, gui_visible_by_default=False)
 
@@ -435,7 +460,29 @@ class RecordingRow(_RecordingSummary):
 
 @dataclass(frozen=True)
 class Recording:
-    """Group independently sized sweeps with metadata and original provenance."""
+    """One recording from one cell, with all of its sweeps.
+
+    Open a recording with load_recording(), then get a sweep and its voltage:
+
+    ```python
+    recording = load_recording("my-recording.abf")
+    sweep = recording.get_sweep(0)
+    sweep.voltage.time_s, sweep.voltage.values
+    ```
+
+    Attributes:
+        sweeps: The sweeps, in the order they were recorded.
+        metadata: The animal, cell, condition and similar fields, as
+            [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata].
+        acquisition: The date, equipment and similar details, as
+            [AcquisitionMetadata][sanpy2.recording.AcquisitionMetadata].
+        source: The original file, and when SanPy2 opened it.
+        recording_id: Identifier that SanPy2 creates when it opens the file.
+
+    Note:
+        A recording never changes. The update methods return a changed copy, so
+        keep the value they return.
+    """
 
     source: SourceProvenance
     sweeps: tuple[Sweep, ...]
@@ -449,16 +496,17 @@ class Recording:
             raise ValueError("Recording requires nonempty, uniquely identified sweeps")
 
     def get_sweep(self, sweep_id: int) -> Sweep:
-        """Return a sweep by source identifier, independent of tuple position.
+        """Get one sweep by its ID.
 
         Args:
-            sweep_id: Identifier assigned by the recording source.
+            sweep_id: ID of the sweep, as in the sweep_id column of the results
+                tables. IDs do not always start at 0 or follow in order.
 
         Returns:
-            The existing sweep, sharing its original arrays.
+            The sweep.
 
         Raises:
-            KeyError: The recording has no sweep with this identifier.
+            KeyError: The recording has no such sweep.
         """
         for sweep in self.sweeps:
             if sweep.sweep_id == sweep_id:
@@ -472,47 +520,71 @@ class Recording:
         return f"{row.source} ({row.sweep_count} sweeps{electrode})"
 
     def update_acquisition(self, **changes: object) -> "Recording":
-        """Return a copy with validated session edits, preserving source provenance.
+        """Set the recording's date, equipment or similar details.
+
+        ```python
+        recording = recording.update_acquisition(lab="Example lab")
+        ```
 
         Args:
-            **changes: AcquisitionMetadata fields, such as session_start_time.
+            **changes: Fields of
+                [AcquisitionMetadata][sanpy2.recording.AcquisitionMetadata] to set, such
+                as session_start_time.
 
         Returns:
-            A recording sharing the original sweeps and identity.
+            A copy of the recording with the new values.
+
+        Raises:
+            ValueError: AcquisitionMetadata has no such field, or the value is
+                invalid.
         """
         acquisition = AcquisitionMetadata.model_validate({**self.acquisition.model_dump(), **changes})
         return replace(self, acquisition=acquisition)
 
     def update_metadata(self, **changes: str | bool | None) -> "Recording":
-        """Return a recording with validated annotation edits and the same ID.
+        """Set experimental metadata, such as the condition or cell type.
+
+        ```python
+        recording = recording.update_metadata(condition="control")
+        ```
 
         Args:
-            **changes: ExperimentalMetadata fields to replace. None clears a field.
+            **changes: Fields of
+                [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata] to set. Use
+                None to clear a field.
 
         Returns:
-            A new recording sharing the original sweeps and source.
+            A copy of the recording with the new values.
 
         Raises:
-            ValueError: A field name or value is invalid.
+            ValueError: ExperimentalMetadata has no such field, or the value is
+                invalid.
         """
         metadata = ExperimentalMetadata.model_validate({**self.metadata.model_dump(), **changes})
         return replace(self, metadata=metadata)
 
     def epoch_table(self, *, role: str | list[str] | None = None) -> DataFrame:
-        """Inspect assigned epochs in sweep and time order without inferring roles.
+        """List the epochs of every sweep.
+
+        Use this to check that SanPy2 found the right baseline, seal test and
+        stimulus before you analyze the recording.
+
+        ```python
+        recording.epoch_table(role="stim")
+        ```
 
         Args:
-            role: One role, a list of roles, or None for all epochs.
-
-        Raises:
-            ValueError: Unrecognized role.
+            role: Which epochs to list, as one
+                [EpochRole][sanpy2.epochs.EpochRole] or a list of them. The default
+                lists all epochs.
 
         Returns:
-            A new nullable DataFrame with every epoch, including baselines
-            and unknowns. For stim and seal_test, delta_current_pa is the
-            command minus the immediately preceding baseline command. It is
-            null without a known reference, and zero for an aligned flat
-            stimulus. Epoch IDs are local to their sweep.
+            A table with one row per epoch. Besides the fields of Epoch, it has
+            delta_current_pa, the change in current from the baseline just before a
+            stimulus or seal test.
+
+        Raises:
+            ValueError: The role is unknown.
         """
         import pandas as pd
 

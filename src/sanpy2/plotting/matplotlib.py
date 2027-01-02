@@ -14,18 +14,22 @@ if TYPE_CHECKING:
 
 
 def plot_sweep(recording: Recording, sweep_id: int, run: AnalysisRun | None = None) -> Figure:
-    """Plot voltage and command current with epoch boundaries and optional spike features.
+    """Plot the voltage and current of one sweep, with its epochs.
+
+    Use this to look at a recording before you analyze it.
 
     Args:
-        recording: Normalized recording containing the sweep.
-        sweep_id: Sweep identifier, independent of its list position.
-        run: Optional matching analysis for threshold, peak and trough markers.
+        recording: Recording to plot.
+        sweep_id: ID of the sweep to plot.
+        run: Results of analyzing the recording. With them, the plot marks the
+            threshold, peak and trough of each spike.
 
     Returns:
-        A Matplotlib figure ready to display or save.
+        The figure, as a Matplotlib figure.
 
     Raises:
-        ValueError: The sweep is missing or the run belongs to another recording.
+        ValueError: The recording has no such sweep, or the results belong to
+            another recording.
     """
     sweep = _data.select(recording, sweep_id, run)
     import matplotlib.pyplot as plt
@@ -59,17 +63,17 @@ def plot_sweep(recording: Recording, sweep_id: int, run: AnalysisRun | None = No
 
 
 def plot_sweeps(recording: Recording, sweep_ids: Sequence[int] | None = None) -> Figure:
-    """Overlay voltage traces on their own time axes.
+    """Plot the voltage of several sweeps on top of each other.
 
     Args:
-        recording: Recording to inspect.
-        sweep_ids: Ordered sweep identifiers. Omit to overlay all sweeps.
+        recording: Recording to plot.
+        sweep_ids: IDs of the sweeps to plot. The default plots every sweep.
 
     Returns:
-        A Matplotlib figure ready to display or save.
+        The figure, as a Matplotlib figure.
 
     Raises:
-        ValueError: The selection is empty or a sweep is missing.
+        ValueError: sweep_ids is empty, or the recording has no such sweep.
     """
     import matplotlib.pyplot as plt
     sweeps = _data.overlay(recording, sweep_ids)

@@ -35,6 +35,26 @@ hooks:
 
 plugins:
   - search
+  # Writes the Python reference from the docstrings in src/.
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            docstring_options:
+              returns_multiple_items: false
+            extensions: [scripts/docs/show_defaults.py]
+            docstring_section_style: list
+            heading_level: 2
+            members_order: source
+            separate_signature: true
+            show_bases: false
+            show_if_no_docstring: false
+            show_root_heading: true
+            show_root_full_path: false
+            show_signature_annotations: false
+            show_source: false
   - mkdocs-jupyter:
       notebook_dirs:
         notebooks: examples/notebooks
@@ -69,6 +89,7 @@ validation:
 
 nav:
   - Home: index.md
+  - Get started: get-started.md
   - Analysis guide: analysis-guide.md
   - Notebooks:
       - notebooks/README.md
@@ -95,6 +116,12 @@ nav:
       - Settings: settings.md
       - Issue codes: native-issues.md
       - Comparison with other methods: neuronal-feature-reference.md
+  - Python reference:
+      - Recordings: reference/recordings.md
+      - Analysis: reference/analysis.md
+      - Collections: reference/collections.md
+      - Plots: reference/plots.md
+      - NWB and Dandisets: reference/nwb-and-dandisets.md
   - Developers:
       - Workflows: development-workflows.md
       - This site: documentation-site.md

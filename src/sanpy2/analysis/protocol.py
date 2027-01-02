@@ -10,20 +10,28 @@ from sanpy2.recording import Recording
 def assign_epoch_role(
     recording: Recording, role: EpochRole, *, start_s: float, stop_s: float,
 ) -> Recording:
-    """Label an existing interval across the sweeps of a known protocol.
+    """Set the role of an epoch yourself, on every sweep.
+
+    Use this when SanPy2 could not identify a pulse, or chose the wrong role.
+    Find the times with Recording.epoch_table().
+
+    ```python
+    recording = assign_epoch_role(recording, EpochRole.STIM, start_s=0.1, stop_s=0.6)
+    ```
 
     Args:
-        recording: Recording with acquisition epoch boundaries.
-        role: Experimental role confirmed by the protocol or user.
-        start_s: Sweep-relative interval start in seconds.
-        stop_s: Sweep-relative interval stop in seconds.
+        recording: Recording to change.
+        role: The [EpochRole][sanpy2.epochs.EpochRole] to set.
+        start_s: Start of the epoch, in seconds from the start of the sweep.
+        stop_s: End of the epoch, in seconds from the start of the sweep.
 
     Returns:
-        Recording with the same samples and updated epoch roles.
+        A copy of the recording with the new role.
 
     Raises:
-        ValueError: If a sweep lacks a unique matching interval or a seal
-            assignment does not form a fixed hyperpolarizing pulse family.
+        ValueError: A sweep has no epoch with exactly these times, or the epoch
+            cannot be a seal test. A seal test must be a negative current step
+            that is the same on every sweep and follows a baseline.
     """
     updated = []
     for sweep in recording.sweeps:

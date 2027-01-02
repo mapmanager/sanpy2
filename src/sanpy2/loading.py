@@ -10,20 +10,29 @@ from sanpy2.recording import Recording
 def load_recording(
     path: str | Path, *, recording_index: int | None = None, infer_epochs: bool = True,
 ) -> Recording:
-    """Load one recording from a local ABF or NWB file.
+    """Open one ABF or NWB file.
+
+    ```python
+    recording = load_recording("my-recording.abf")
+    ```
 
     Args:
-        path: Source file path.
-        recording_index: Zero-based group index, in the order returned by
-            load_recordings. Required when the file has multiple groups.
-        infer_epochs: Infer shared pulse roles from imported epochs or the
-            calibrated command. Disable to keep the loader's epoch table.
+        path: ABF or NWB file to open.
+        recording_index: Which recording to open when an NWB file contains
+            several, one for each electrode. The first is 0.
+        infer_epochs: Whether to identify the baseline, seal test and stimulus
+            in each sweep from the command current. The default is True. Use
+            False to see only what the file reports.
 
     Returns:
-        The selected recording.
+        The recording, as a
+        [Recording][sanpy2.recording.Recording].
 
     Raises:
-        ValueError: If group selection is required or the index is out of range.
+        FileNotFoundError: The file does not exist.
+        ValueError: The format is not supported, the file contains several
+            recordings and recording_index was not given, or recording_index is
+            too large.
     """
     recordings = LoaderRegistry().open_recordings(Path(path))
     if recording_index is None:
@@ -42,14 +51,22 @@ def load_recording(
 
 
 def load_recordings(path: str | Path, *, infer_epochs: bool = True) -> tuple[Recording, ...]:
-    """Load all recording groups from a local ABF or NWB file.
+    """Open every recording in one ABF or NWB file.
+
+    Use this when an NWB file contains recordings from several electrodes. An
+    ABF file always gives one recording.
 
     Args:
-        path: Source file path.
-        infer_epochs: Infer shared pulse roles independently for each group.
+        path: ABF or NWB file to open.
+        infer_epochs: Whether to identify the baseline, seal test and stimulus
+            in each sweep from the command current. The default is True.
 
     Returns:
-        Recording groups in loader order, with one group for ABF.
+        One [Recording][sanpy2.recording.Recording] for each electrode.
+
+    Raises:
+        FileNotFoundError: The file does not exist.
+        ValueError: The format is not supported.
     """
     recordings = LoaderRegistry().open_recordings(Path(path))
     return tuple(map(infer_epoch_roles, recordings)) if infer_epochs else recordings

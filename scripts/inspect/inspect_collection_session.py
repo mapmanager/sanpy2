@@ -25,6 +25,6 @@ if __name__ == "__main__":
         raise RuntimeError("Annotation lost on eviction")
     if restored.run is not run:
         raise RuntimeError("Analysis lost on eviction")
-    print(session.catalog().to_dataframe()[["item_id", "filename", "sweep_count", "detection_coverage"]])
+    print(session.catalog().to_dataframe()[["filename", "sweep_count", "detection_coverage"]])
     for name in session.pooled_table_names:
         print(name, len(session.get_pooled_table(name).data), "rows")

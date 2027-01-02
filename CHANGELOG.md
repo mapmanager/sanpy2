@@ -15,6 +15,16 @@ files do not open, and `reset_column_defaults()` does not convert them.
   the same in every run. The value is in the settings of the run. Saved runs keep
   their descriptions until they are analyzed again.
 
+- Choose a recording by its filename, such as "cell1.abf" or "day1/cell1.abf", in
+  update_metadata and clear_metadata of RecordingCollection. They no longer accept
+  an item_id such as R000001, which changed when files were added to the folder.
+  Add recording_index for a file that contains several recordings.
+  SavedCollection methods also accept a filename, and still accept a recording_id.
+  Both classes list the names to use in filenames.
+  BatchResults works the same way in update_metadata, replace_run and get_pooled_tables.
+- Add RecordingCollection.read_recording(filename). It replaces open(entry) and
+  open_selection(selection_key). Remove the selection_key column.
+
 - Explain the purpose of each setting, issue code and data model in its docstring,
   which the documentation now shows above each table. The site builds these tables
   from the source code. Remove presets.write_preset_table and the

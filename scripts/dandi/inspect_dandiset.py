@@ -34,7 +34,7 @@ if __name__ == "__main__":
     else:
         local = RecordingCollection.from_local_dandiset(Path(args.source))
         if args.asset:
-            recording = local.open(Path(args.asset))
+            recording = local.read_recording(args.asset)
         else:
             for entry in local.entries:
                 print(entry)

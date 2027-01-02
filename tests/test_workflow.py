@@ -62,7 +62,7 @@ def test_open_nwb_collection(write_test_nwb, tmp_path: Path) -> None:
     assert collection.entries == (Path("sub-demo/sample.nwb"),)
     assert RecordingCollection.from_folder(tmp_path).entries == ()
     assert RecordingCollection.from_folder(tmp_path, max_depth=1).entries == collection.entries
-    recording = collection.open(collection.entries[0])
+    recording = collection.read_recording("sample.nwb")
     assert recording.source.locator == str(target.resolve())
     assert recording.source.dandi.dandiset_id == "000001"
     assert recording.source.dandi.version == "draft"
@@ -140,7 +140,7 @@ def test_remote_dandiset_lists_pages_and_caches_selected_nwb(write_test_nwb, tmp
     recording = cached.open()
     reused = catalog.download(PurePosixPath(asset_path), cache)
     assert reused.cache_hit and reused.local_path == cached.local_path
-    again, = collection.open_selection(row.selection_key)
+    again, = collection.open_groups(collection.entries[0])
     assert requests.count(download) == 1
     assert recording.source.locator == download
     assert recording.source.dandi.asset_id == asset_id
@@ -180,7 +180,7 @@ def test_inspect_local_dandiset_script(write_test_nwb, tmp_path: Path) -> None:
 
 
 def test_collection_catalog_and_selection(write_test_nwb, tmp_path: Path, monkeypatch) -> None:
-    """Catalog without reading files and use selection keys independently of row order."""
+    """List files without reading them, then open one that has two recordings."""
     path = tmp_path / "two.nwb"
     write_test_nwb(path, multi=True)
     writeABF1(np.zeros((2, 1600)), str(tmp_path / "one.abf"), 10_000, units="mV")
@@ -191,11 +191,10 @@ def test_collection_catalog_and_selection(write_test_nwb, tmp_path: Path, monkey
 
         patch.setattr(LoaderRegistry, "open_recordings", reject_open)
         table = collection.metadata_table()
-        assert table.column_schema["selection_key"]["gui_visible_by_default"] is False
-        frame = table.to_dataframe().sort_values("source", ascending=False)
+        frame = table.to_dataframe()
         assert frame["sweep_count"].isna().all()
         assert "2 entries" in str(collection)
-    groups = collection.open_selection(frame.iloc[0]["selection_key"])
+    groups = collection.open_groups(Path("two.nwb"))
     assert len(groups) == 2
     assert len(tuple(collection)) == 3
     assert len(collection.to_table().rows) == 3
@@ -212,26 +211,24 @@ def test_collection_browser_opens_only_on_request(write_test_nwb, tmp_path: Path
     collection = RecordingCollection.from_source(tmp_path)
     opened = []
     plotted = []
-    open_selection = RecordingCollection.open_selection
+    open_groups = RecordingCollection.open_groups
 
-    def open_group(self, key):
-        opened.append(key)
-        return open_selection(self, key)
+    def open_group(self, entry):
+        opened.append(entry)
+        return open_groups(self, entry)
 
     def viewer(recording):
         plotted.append(recording)
         return widgets.Label(str(recording))
 
-    monkeypatch.setattr(RecordingCollection, "open_selection", open_group)
+    monkeypatch.setattr(RecordingCollection, "open_groups", open_group)
     monkeypatch.setattr(browser, "sweep_browser", viewer)
     _, grid, button, _, groups, _ = browser.collection_browser(collection).children
-    headers = [cell.value for cell in grid.children if isinstance(cell, widgets.HTML)]
-    assert not any("Selection Key" in value for value in headers)
     row_button, = (cell for cell in grid.children if isinstance(cell, widgets.Button))
     row_button.click()
     assert not opened
     button.click()
-    assert opened == [collection.metadata_table().rows[0].selection_key]
+    assert opened == [Path("multi.nwb")]
     assert not plotted
     groups.children[0].value = 1
     assert len(plotted[0].sweeps[0].voltage.values) == 200
@@ -325,7 +322,7 @@ def test_derivative_scientific_provenance(write_test_nwb, tmp_path, conversion):
     path = source / "sample.nwb"
     write_test_nwb(path, (0., 200.), conversion=conversion)
     catalog = RecordingCollection.from_folder(source)
-    catalog.update_metadata("R000001", animal_id="001", sex="M", age="P5W")
+    catalog.update_metadata("sample.nwb", animal_id="001", sex="M", age="P5W")
     config = DandisetExportConfig(name="Test", description="Example", license="spdx:CC0-1.0",
                                    species="Mus musculus")
     report = export_dandiset(catalog, tmp_path / "out", config, validate=False)

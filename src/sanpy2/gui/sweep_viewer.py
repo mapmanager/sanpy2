@@ -13,15 +13,15 @@ if TYPE_CHECKING:
 
 
 def sweep_browser(recording: Recording, run: AnalysisRun | None = None) -> VBox:
-    """Build a notebook widget for navigating a recording.
+    """Step through the sweeps of a recording in a notebook.
 
     Args:
         recording: Recording to browse.
-        run: Optional native analysis for this recording. With spikes, the browser
-            starts on the first sweep with a detection.
+        run: Results of analyzing the recording. With them, the browser marks the
+            spikes and starts on the first sweep that has any.
 
     Returns:
-        An ipywidgets container ready to display.
+        The browser. Put it on the last line of a notebook cell to show it.
     """
     import ipywidgets as widgets
     import matplotlib.pyplot as plt

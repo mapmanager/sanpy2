@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from html import escape
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sanpy2.collection import RecordingCollection
@@ -13,7 +14,17 @@ if TYPE_CHECKING:
 
 
 def collection_browser(collection: RecordingCollection) -> VBox:
-    """Build a selectable catalog table with an on-demand sweep viewer."""
+    """Choose a recording from a collection and view its sweeps in a notebook.
+
+    A recording from a remote Dandiset is downloaded when you open it.
+
+    Args:
+        collection: Recordings to browse, as a
+            [RecordingCollection][sanpy2.collection.RecordingCollection].
+
+    Returns:
+        The browser. Put it on the last line of a notebook cell to show it.
+    """
     import ipywidgets as widgets
 
     table = collection.metadata_table()
@@ -32,9 +43,9 @@ def collection_browser(collection: RecordingCollection) -> VBox:
     plot = widgets.VBox()
     selection = None
 
-    def select(key: str, source: str) -> None:
+    def select(source: str) -> None:
         nonlocal selection
-        selection = key
+        selection = Path(source)
         open_button.disabled = False
         groups_panel.children = ()
         status.value = f"Selected: {source}"
@@ -51,7 +62,7 @@ def collection_browser(collection: RecordingCollection) -> VBox:
         first = (page.value - 1) * page_size
         for row in table.rows[first:first + page_size]:
             button = widgets.Button(description="Select")
-            button.on_click(lambda _, row=row: select(row.selection_key, row.source))
+            button.on_click(lambda _, row=row: select(row.source))
             cells.append(button)
             for name, _ in columns:
                 value = getattr(row, name)
@@ -65,7 +76,7 @@ def collection_browser(collection: RecordingCollection) -> VBox:
         groups_panel.children = ()
         status.value = "Opening recording…"
         try:
-            groups = collection.open_selection(selection)
+            groups = collection.open_groups(selection)
             if len(groups) == 1:
                 plot.children = (sweep_browser(groups[0]),)
                 status.value = str(groups[0])

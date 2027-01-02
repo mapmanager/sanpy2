@@ -9,14 +9,14 @@ from sanpy2.schema import Model, field_info
 
 
 class WaveformType(StrEnum):
-    """Identify the stimulus shape associated with an epoch.
+    """The shape of the current during an epoch.
 
     Attributes:
-        STEP: A square-step stimulus interval.
-        RAMP: A stimulus that changes linearly over the interval.
-        SIN: A sinusoidal stimulus.
-        CONSTANT: A flat interval, such as baseline or holding current.
-        UNKNOWN: An interval with no established waveform classification.
+        STEP: `"step"`, a square pulse.
+        RAMP: `"ramp"`, a current that changes at a steady rate.
+        SIN: `"sin"`, a sine wave.
+        CONSTANT: `"constant"`, a flat current, such as the baseline.
+        UNKNOWN: `"unknown"`, a shape that SanPy2 could not identify.
     """
 
     STEP = "step"
@@ -27,7 +27,18 @@ class WaveformType(StrEnum):
 
 
 class EpochRole(StrEnum):
-    """Classify an epoch by its experimental purpose."""
+    """What an epoch is for.
+
+    SanPy2 works out the roles from the command current when it opens a file.
+
+    Attributes:
+        BASELINE: `"baseline"`, the holding current before or after a pulse.
+        SEAL_TEST: `"seal_test"`, a negative current pulse that is the same on
+            every sweep. It is used to measure passive properties.
+        STIM: `"stim"`, the main stimulus. Its current usually changes from sweep
+            to sweep.
+        UNKNOWN: `"unknown"`, a part of the sweep that SanPy2 could not identify.
+    """
 
     UNKNOWN = "unknown"
     BASELINE = "baseline"
@@ -36,12 +47,13 @@ class EpochRole(StrEnum):
 
 
 class Epoch(Model):
-    """Describe one part of a sweep, such as the baseline or the current step.
+    """One part of a sweep, such as the baseline or the current step.
 
     Measurements use the role to find the part they need. For example, firing
-    rate is measured in the stim epoch and resting voltage in the baseline
-    before it. Times start at zero for each sweep. The start is included and
-    the stop is not, so adjacent epochs never share a sample.
+    rate is measured in the epoch whose role is stim.
+
+    Times are in seconds from the start of the sweep. An epoch includes its start
+    but not its stop, so two neighboring epochs never share a sample.
 
     The source fields keep what the original file reported.
     """
@@ -82,10 +94,15 @@ class Epoch(Model):
 
 
 class EpochTable(Model):
-    """List the epochs of one sweep in time order, without overlaps.
+    """The epochs of one sweep, in time order.
 
-    Use it to find the epoch at a given time, the epochs with a given role or
-    the baseline before a pulse. Each spike is assigned to an epoch this way.
+    ```python
+    stimulus = sweep.epochs.by_role("stim")[0]
+    stimulus.start_s, stimulus.stop_s
+    ```
+
+    Attributes:
+        epochs: Every epoch of the sweep.
     """
 
     epochs: tuple[Epoch, ...] = field_info("Ordered intervals for one sweep.", "Timing", default=())
@@ -100,13 +117,13 @@ class EpochTable(Model):
         return self
 
     def epoch_at(self, time_s: float) -> Epoch | None:
-        """Find the epoch containing a time on the sweep axis.
+        """Find the epoch at a given time.
 
         Args:
-            time_s: Sweep-relative time in seconds.
+            time_s: Time in seconds from the start of the sweep.
 
         Returns:
-            The epoch containing the time, or None for an uncovered time.
+            The epoch, or None if the time is outside the sweep.
         """
         return next(
             (epoch for epoch in self.epochs if epoch.start_s <= time_s < epoch.stop_s),
@@ -130,17 +147,19 @@ class EpochTable(Model):
         return prior if prior and prior.role == EpochRole.BASELINE else None
 
     def by_role(self, role: EpochRole | str, *, start_s: float | None = None) -> tuple[Epoch, ...]:
-        """Resolve a role on this sweep without assuming a shared epoch ID.
+        """Find the epochs with a given role.
 
         Args:
-            role: Experimental purpose, such as "seal_test".
-            start_s: Optional onset in sweep seconds, allowing 1 ns clock roundoff.
+            role: Role to find, as an [EpochRole][sanpy2.epochs.EpochRole], such as
+                `"stim"`.
+            start_s: Start time of the epoch in seconds. Use it when a sweep has
+                several epochs with the same role.
 
         Returns:
-            All matching epochs in time order, possibly empty.
+            The matching epochs in time order. It is empty if there are none.
 
         Raises:
-            ValueError: Unknown role.
+            ValueError: The role is unknown.
         """
         purpose = EpochRole(role)
         return tuple(epoch for epoch in self.epochs if epoch.role == purpose

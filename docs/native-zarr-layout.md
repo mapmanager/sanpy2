@@ -105,7 +105,6 @@ a nullable run ID scoped to that recording and a relative discovery path
 inside the collection ending in `/sanpy2.json`. Resolve that path from the
 collection index even when the CSV lives in a subdirectory. Resolve the
 recording's own links from its index. Preserve opaque IDs as strings.
-The live catalog's `selection_key` has no persistent meaning.
 
 Display filename first. Initially suppress columns containing only nulls
 and those marked hidden, including the original source. Offer a way to reveal

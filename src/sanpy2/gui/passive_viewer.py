@@ -19,22 +19,21 @@ def _value(pulse: PassiveResult | None, name: str) -> float | None:
 
 
 def passive_browser(session: AnalysisSession, *, sweep_id: int | None = None, residuals: bool = False) -> "VBox":
-    """Inspect pulse fits and rerun one role without changing spike settings.
+    """View the passive responses in a notebook, and change how they are measured.
 
     Args:
-        session: Mutable session shared with notebook code. Detect spikes
-            before requesting stimulus responses. Existing runs display directly.
-
-        sweep_id: Initial source sweep ID, defaulting to the first sweep.
-        residuals: Initially show fit residuals when available.
+        session: Recording and results to browse, as an
+            [AnalysisSession][sanpy2.native_analysis.analyzer.AnalysisSession].
+            Measuring again changes the session.
+        sweep_id: ID of the sweep to start on. The default is the first sweep.
+        residuals: Whether to start with the difference between the voltage and
+            the fitted curve. The default is False.
 
     Returns:
-        Widget with role and sweep selectors, measurement controls, diagnostic
-        text, an interactive waveform and a selectable across-sweep summary.
-        Analysis settings take effect only when Analyze role is pressed.
+        The browser. Put it on the last line of a notebook cell to show it.
 
     Raises:
-        KeyError: Unknown initial sweep ID.
+        KeyError: The recording has no such sweep.
     """
     import pandas as pd
     import ipywidgets as w

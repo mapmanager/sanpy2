@@ -13,6 +13,7 @@ from reference_tables import MARKER, insert_tables  # noqa: E402
 from sanpy2.native_analysis.issues import IssueCode  # noqa: E402
 from sanpy2.native_analysis.parameters import DetectionParameters  # noqa: E402
 from sanpy2.native_analysis.settings import AnalysisSettings  # noqa: E402
+from sanpy2.recording import ExperimentalMetadata  # noqa: E402
 
 
 def _page(name: str) -> str:
@@ -46,7 +47,7 @@ def test_schema_page() -> None:
         assert page.count(f"### {name}\n") == 1
     assert "### _" not in page
     assert "| dvdt_threshold | 10 | mV/ms | Positive derivative crossing defining onset. | `float` | Detection |" in page
-    assert "| sag_mv | null | mV | Steady minus minimum voltage. | `float \\| None` | Passive | Sag |" in page
+    assert "| sag_mv | null | mV | Steady minus minimum voltage. | `float` or `None` | Passive | Sag |" in page
     assert "| run_id | Generated at runtime |" in page
 
 
@@ -56,3 +57,9 @@ def test_markers() -> None:
         assert not MARKER.search(insert_tables(path.read_text(encoding="utf-8")))
     with pytest.raises(KeyError):
         insert_tables("<!-- generated: setings FiSettings -->")
+
+
+def test_metadata_lists_every_field() -> None:
+    """The collections page names every field of ExperimentalMetadata."""
+    table = insert_tables("<!-- generated: fields sanpy2.recording.ExperimentalMetadata -->")
+    assert all(f"| `{name}` |" in table for name in ExperimentalMetadata.model_fields)

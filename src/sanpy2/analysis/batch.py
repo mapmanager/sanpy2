@@ -14,6 +14,7 @@ import pandas as pd
 from sanpy2.native_analysis.analyzer import analyze
 from sanpy2.native_analysis.run import AnalysisRun
 from sanpy2.native_analysis.settings import AnalysisSettings
+from sanpy2._filenames import find_row, row_filenames
 from sanpy2._collection_writer import collection_row, publish_collection, save_group, table_link
 from sanpy2.collection import RecordingCollection
 from sanpy2.discovery import DEFAULT_WAVEFORM_BACKEND, BatchReportRow, WaveformBackend
@@ -105,7 +106,21 @@ def _analyze_entry(
 
 
 class BatchResults:
-    """Retain per-recording fragments without waveforms and the original execution report."""
+    """Results of analyzing a collection, kept in memory instead of saved.
+
+    Use this to review an analysis before you save it:
+
+    ```python
+    results = CollectionAnalyzer().collect(collection)
+    print(results.filenames)  # the names you can use below
+    results.update_metadata("cell1.abf", condition="control")
+    spikes = results.get_pooled_tables().spikes
+    ```
+
+    Note:
+        The voltage and current are not kept. Changes you make here do not reach
+        the collection or a saved copy of it.
+    """
 
     def __init__(self, items: Iterable[BatchItemResult]) -> None:
         self._reports = []
@@ -115,6 +130,20 @@ class BatchResults:
             if item.fragment:
                 self._items[item.fragment.row.item_id] = item.fragment
 
+    @property
+    def filenames(self) -> list[str]:
+        """The name of every file that was analyzed.
+
+        Each name is one you can use to choose a recording. If two folders have a
+        file with the same name, the folder is included, as in `"day1/cell1.abf"`.
+        Files that could not be opened are only in get_batch_report_df().
+        """
+        return row_filenames(f.row for f in self._items.values())
+
+    def _item_id(self, filename: str | Path, recording_index: int | None) -> str:
+        """Find the table key of the one recording that a filename and index refer to."""
+        return find_row((f.row for f in self._items.values()), filename, recording_index).item_id
+
     def get_batch_report_df(self) -> pd.DataFrame:
         """Return the original attempts, including load errors."""
         return model_frame(BatchReportRow, self._reports)
@@ -123,19 +152,72 @@ class BatchResults:
         """Return current summaries in catalog order."""
         return model_frame(RecordingRow, [f.row for f in self._items.values()])
 
-    def get_pooled_tables(self, item_id: str | None = None) -> PooledTables:
-        """Return all rows, or only a changed item for an incremental GUI update."""
-        return PooledTables.from_fragments(self._items.values() if item_id is None else [self._items[item_id]])
+    def get_pooled_tables(self, filename: str | Path | None = None, *,
+                          recording_index: int | None = None) -> PooledTables:
+        """Get the results as tables, for every recording or only one.
 
-    def update_metadata(self, item_id: str, **changes: str | bool | None) -> None:
-        """Replace validated annotations for one item in memory."""
+        Args:
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list. The default returns every recording.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+
+        Returns:
+            The same tables as SavedCollection.get_pooled_tables().
+
+        Raises:
+            KeyError: The results have no such recording.
+            ValueError: Several recordings match, or recording_index is missing or
+                too large.
+        """
+        if filename is None:
+            if recording_index is not None:
+                raise ValueError("recording_index needs a filename")
+            return PooledTables.from_fragments(self._items.values())
+        return PooledTables.from_fragments([self._items[self._item_id(filename, recording_index)]])
+
+    def update_metadata(self, filename: str | Path, *, recording_index: int | None = None,
+                        **changes: str | bool | None) -> None:
+        """Set experimental metadata for one recording in these results.
+
+        Args:
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+            **changes: Fields of
+                [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata] to set, such
+                as condition. Use None to clear a field.
+
+        Raises:
+            KeyError: The results have no such recording.
+            ValueError: Several recordings match, recording_index is missing or too
+                large, ExperimentalMetadata has no such field, or the value is
+                invalid.
+        """
+        item_id = self._item_id(filename, recording_index)
         fragment = self._items[item_id]
         metadata = ExperimentalMetadata.model_validate({
             **fragment.row.model_dump(include=set(ExperimentalMetadata.model_fields)), **changes})
         self._items[item_id] = replace(fragment, row=fragment.row.model_copy(update=metadata.model_dump()))
 
-    def replace_run(self, item_id: str, run: AnalysisRun) -> None:
-        """Select a new analysis of the same recording without rebuilding other items."""
+    def replace_run(self, filename: str | Path, run: AnalysisRun, *, recording_index: int | None = None) -> None:
+        """Use a new analysis of one recording in place of its current one.
+
+        Args:
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            run: New analysis of the same recording.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+
+        Raises:
+            KeyError: The results have no such recording.
+            TypeError: run is not an AnalysisRun.
+            ValueError: The analysis belongs to another recording, several recordings
+                match, or recording_index is missing or too large.
+        """
+        item_id = self._item_id(filename, recording_index)
         fragment = self._items[item_id]
         if not isinstance(run, AnalysisRun):
             raise TypeError("Expected a native AnalysisRun")
@@ -148,7 +230,18 @@ class BatchResults:
 
 
 class CollectionAnalyzer:
-    """Dispatch one complete open-and-analyze job per local collection entry."""
+    """Analyze every recording in a RecordingCollection, and save the results.
+
+    ```python
+    folder = "my-data"  # a folder of ABF and NWB files
+    collection = RecordingCollection.from_folder(folder)
+    for item in CollectionAnalyzer().analyze(collection, output_dir="my-analysis"):
+        print(item.entry, item.error or "done")
+    ```
+
+    Then open the results with
+    [SavedCollection][sanpy2.collection.SavedCollection].
+    """
 
     def collect(self, collection: RecordingCollection, *, settings: AnalysisSettings | None = None,
                 workers: int = 1) -> BatchResults:
@@ -164,23 +257,41 @@ class CollectionAnalyzer:
         output_dir: Path | None = None,
         waveform_backend: WaveformBackend = DEFAULT_WAVEFORM_BACKEND,
     ) -> Iterator[BatchItemResult]:
-        """Yield group results in collection order and optionally save them.
+        """Analyze the recordings, and return each result as it is ready.
 
         Args:
-            collection: Local recording paths and their loaders.
-            settings: Native analysis settings. Defaults to all native steps.
-            waveform_backend: Waveform storage for each saved recording.
-            workers: One for serial analysis. A higher number spawns processes
-                and requires pickleable loaders and a guarded Python entry point.
-            output_dir: New directory for stores, batch report and collection.
-                Exhaust the iterator to publish the final collection index.
+            collection: Recordings to analyze.
+            settings: Measurements to make and their settings. The default makes
+                every measurement with its default settings.
+            workers: How many recordings to analyze at the same time. The default
+                is 1. Each worker is a separate Python process.
+            output_dir: Folder to create for the saved collection. Without it,
+                nothing is saved.
+            waveform_backend: File format for the voltage and current. Used only
+                with output_dir. Choose one:
 
-        Returns:
-            Iterator of per-group results and any source-level failures.
+                - `"nwb"` (default): [Neurodata Without Borders](https://www.nwb.org),
+                  a standard format that other software can open.
+                - `"zarr"`: SanPy2's own format, which stores the samples as
+                  [Zarr](https://zarr.dev) arrays.
+
+        Yields:
+            One result per recording. Its entry is the file, its run is the
+                analysis, and its error is None or the reason it failed. A failed
+                recording does not stop the others.
 
         Raises:
-            ValueError: If options conflict or the worker count is less than one.
-            FileExistsError: If the requested output directory already exists.
+            FileExistsError: output_dir already exists.
+            TypeError: settings is not an AnalysisSettings.
+            ValueError: workers is less than 1, or the format is unknown.
+
+        Note:
+            Nothing runs until you loop over the results, as in the example above.
+            Finish the loop, because the collection cannot be opened until every
+            recording is done.
+
+            In a script that uses more than one worker, put your code under
+            `if __name__ == "__main__":`.
         """
         if settings is None:
             settings = AnalysisSettings.all_steps()

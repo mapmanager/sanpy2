@@ -97,7 +97,7 @@ def test_group_identity_and_lru(tmp_path: Path) -> None:
     writeABF1(np.zeros((2, 1600)), str(source), 10_000, units="mV")
     collection = RecordingCollection.from_paths(
         [source, tmp_path / "later.abf"], registry=LoaderRegistry({".abf": loader}))
-    collection.update_metadata("R000001G2", accept=False)
+    collection.update_metadata("groups.abf", recording_index=1, accept=False)
     loader.calls = 0
     session = CollectionSession(collection)
     assert [row.accept for row in session.catalog().rows] == [True, True]
@@ -198,9 +198,9 @@ def test_metadata_edits_before_opening(tmp_path: Path, monkeypatch: pytest.Monke
         write_nwb(recording.update_metadata(animal_id="001", species="Mus musculus"), path)
     collection = RecordingCollection.from_paths(paths)
     edited = {field: f"new {field}" for field in ExperimentalMetadata.model_fields if field != "accept"}
-    collection.update_metadata("R000001", accept=False, **edited)
-    collection.update_metadata("R000002", accept=False)
-    collection.clear_metadata("R000002")
+    collection.update_metadata("edited.nwb", accept=False, **edited)
+    collection.update_metadata("cleared.nwb", accept=False)
+    collection.clear_metadata("cleared.nwb")
     expected = [ExperimentalMetadata(accept=False, **edited), ExperimentalMetadata()]
     session = CollectionSession(collection, cache_limit=1)
 

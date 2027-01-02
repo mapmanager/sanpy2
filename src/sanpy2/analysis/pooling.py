@@ -39,7 +39,7 @@ class PoolIdentity(ExperimentalMetadata):
     """Shared plotting and selection columns for every pooled row."""
 
     row_id: str = field_info("Unique row within this pool.", "Identity", gui_visible_by_default=False)
-    item_id: str = field_info("Recording key in this collection.", "Identity", gui_axis_label="Recording")
+    item_id: str = field_info("Key that joins the tables of one collection. It can change when files are added.", "Identity", gui_axis_label="Recording")
     recording_id: str = field_info("Original recording ID.", "Identity", gui_visible_by_default=False)
     run_id: str = field_info("Selected analysis run.", "Identity", gui_visible_by_default=False)
 

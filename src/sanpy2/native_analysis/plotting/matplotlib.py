@@ -102,22 +102,48 @@ def plot_sweeps(recording: Recording, events: SweepEvents, params: DetectionPara
 def plot_run(recording: Recording, run: AnalysisRun, sweep_id: int | None = None, *,
              time_range_s: Window = None, features: Sequence[str] | None = None,
              offset_mv: float = 100) -> Figure:
-    """View one sweep or stack all sweeps using the recorded detection settings.
+    """Plot the spikes that were detected, to check that they are right.
+
+    ```python
+    plot_run(recording, run, sweep_id=17)
+    ```
+
+    With a sweep_id, the plot shows the voltage of that sweep above its rate of
+    change (dV/dt). Without one, it stacks the voltage of every sweep.
 
     Args:
-        recording: Original waveforms.
-        run: Native analysis of this recording.
-        sweep_id: Source identifier for detail, or None for all sweeps.
-        time_range_s: Inclusive display limits in seconds.
-        features: Optional feature names overriding the view defaults.
-        offset_mv: Vertical spacing in the stacked view.
+        recording: Recording that was analyzed.
+        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun].
+        sweep_id: ID of the sweep to plot. The default plots every sweep.
+        time_range_s: Start and end of the part to plot, in seconds. The default
+            plots the whole sweep.
+        features: What to mark on each spike, as a list of columns from the
+            spikes table. Choose from:
+
+            - `"threshold_mv"`, `"peak_mv"`, `"trough_mv"` and `"fast_ahp_mv"`:
+              the point where each was measured.
+            - `"upstroke_dvdt"` and `"downstroke_dvdt"`: the fastest rise and
+              fall.
+            - `"hw10_s"`, `"hw20_s"`, `"hw50_s"`, `"hw80_s"` and `"hw90_s"`: the
+              width at that percentage of the spike height.
+            - `"trough_amplitude_mv"`, `"fast_ahp_amplitude_mv"` and
+              `"fast_ahp_hw50_s"`: a line showing the size or duration.
+
+            Each width, including `"fast_ahp_hw50_s"`, also has a rising and a
+            falling point, such as `"hw50_rising_s"` and `"hw50_falling_s"`.
+
+            The default for one sweep is threshold, peak, upstroke, downstroke,
+            50% width and fast AHP. For every sweep it is threshold and peak.
+        offset_mv: Distance between stacked sweeps, in mV.
 
     Returns:
-        Figure with overlays from the selected run.
+        The figure, as a Matplotlib figure.
 
     Raises:
-        KeyError: Unknown sweep.
-        ValueError: Mismatched recording, failed detection or invalid display options.
+        KeyError: The recording has no such sweep.
+        ValueError: Spikes were not detected, detection failed on the sweep, the
+            results belong to another recording, or a feature or time range is
+            invalid.
     """
     return _plot_run(recording, run, sweep_id, time_range_s, features, offset_mv,
                      plot_detection, plot_sweeps)
@@ -125,21 +151,28 @@ def plot_run(recording: Recording, run: AnalysisRun, sweep_id: int | None = None
 
 def plot_passive(recording: Recording, run: AnalysisRun, sweep_id: int,
                  role: PassiveRole = "seal_test", *, residuals: bool = False) -> Figure:
-    """Plot a pulse, its measured windows and the stored fit without refitting.
+    """Plot a passive response, with its steady voltage, sag and time constant.
 
     Args:
-        recording: Source waveforms.
-        run: Analysis snapshot with passive measurements.
-        sweep_id: Source sweep identifier.
-        role: Pulse family, either seal_test or stim. Unmeasured pulses show raw data.
-        residuals: Show analysis Vm minus the fitted curve when a fit exists.
+        recording: Recording that was analyzed.
+        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. A pulse that was not measured
+            is plotted without markings.
+        sweep_id: ID of the sweep to plot.
+        role: Which pulse to plot. Choose one:
+
+            - `"seal_test"` (default): the small test pulse.
+            - `"stim"`: the main current step. It is measured only when it causes
+              no spikes.
+        residuals: Whether to add a plot of the difference between the voltage
+            and the fitted curve. The default is False.
 
     Returns:
-        Linked Vm and injected current panels with sweep-relative seconds.
+        The figure, as a Matplotlib figure.
 
     Raises:
-        KeyError: Unknown sweep identifier.
-        ValueError: Missing or ambiguous pulse, or mismatched recording.
+        KeyError: The recording has no such sweep.
+        ValueError: The sweep has no such pulse or has several, or the results
+            belong to another recording.
     """
     lines = list(passive_series(recording, run, sweep_id, role, residuals=residuals))
     has_fit_error = any(line.row == 3 for line in lines)
@@ -160,20 +193,26 @@ def plot_passive(recording: Recording, run: AnalysisRun, sweep_id: int,
 
 
 def plot_qc(recording: Recording, run: AnalysisRun, sweep_id: int, *, view: View = "full") -> Figure:
-    """Plot raw voltage, current and stored QC statistics on shared time axes.
+    """Plot where the baseline of a sweep was measured, with its mean and drift.
 
     Args:
-        recording: Source recording.
-        run: Native snapshot with sweep QC.
-        sweep_id: Source sweep identifier.
-        view: Full sweep or a close-up of the pre or post window.
+        recording: Recording that was analyzed.
+        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. They must include the baseline
+            checks (qc).
+        sweep_id: ID of the sweep to plot.
+        view: Which part of the sweep to plot. Choose one:
+
+            - `"full"` (default): the whole sweep.
+            - `"pre"`: the baseline before the stimulus.
+            - `"post"`: the baseline after the stimulus.
 
     Returns:
-        Figure with shaded windows, dashed means and solid linear fits.
+        The figure, as a Matplotlib figure.
 
     Raises:
-        KeyError: Unknown sweep ID.
-        ValueError: Missing QC result, unavailable view or inconsistent source.
+        KeyError: The recording has no such sweep.
+        ValueError: The sweep has no baseline checks, or not for this part, or
+            the results belong to another recording.
     """
     sweep, windows = qc_data(recording, run, sweep_id, view)
     rows = 1 if sweep.current is None else 2
@@ -198,19 +237,21 @@ def plot_qc(recording: Recording, run: AnalysisRun, sweep_id: int, *, view: View
 
 
 def plot_fi(run: AnalysisRun, *, sweep_id: int | None = None, show_intercept: bool = False) -> Figure:
-    """Plot firing rate against current increment, including silent responses.
+    """Plot firing rate against current, with the fitted line.
 
     Args:
-        run: Snapshot with FI results.
-        sweep_id: Optional sweep to highlight.
-        show_intercept: Extend the fitted line to its current-axis intercept.
+        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. They must include the f-I
+            measurements.
+        sweep_id: ID of a sweep to highlight. The default highlights none.
+        show_intercept: Whether to extend the line down to a firing rate of
+            zero. The default is False.
 
     Returns:
-        FI curve with the observed rheobase marked separately.
+        The figure, as a Matplotlib figure.
 
     Raises:
-        ValueError: Missing FI analysis.
-        KeyError: Unknown sweep.
+        KeyError: The recording has no such sweep.
+        ValueError: The results do not include the f-I measurements.
     """
     fig, ax = plt.subplots(figsize=(6, 4), layout="constrained")
     for line in curve_series(run, sweep_id, show_intercept):
@@ -224,19 +265,24 @@ def plot_fi(run: AnalysisRun, *, sweep_id: int | None = None, show_intercept: bo
 
 
 def plot_fi_step(recording: Recording, run: AnalysisRun, sweep_id: int) -> Figure:
-    """Link voltage, current and instantaneous frequency for one stimulus.
+    """Plot the firing during one current step.
+
+    The plot shows the voltage, the current and the firing rate between
+    neighboring spikes.
 
     Args:
-        recording: Original recording.
-        run: Snapshot with FI results.
-        sweep_id: Source sweep to inspect.
+        recording: Recording that was analyzed.
+        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. They must include the f-I
+            measurements.
+        sweep_id: ID of the sweep to plot.
 
     Returns:
-        Three synchronized panels in sweep-relative seconds.
+        The figure, as a Matplotlib figure.
 
     Raises:
-        KeyError: Unknown sweep.
-        ValueError: Mismatched source or missing step.
+        KeyError: The recording has no such sweep.
+        ValueError: The sweep has no measured current step, or the results belong
+            to another recording.
     """
     labels = ("Vm (mV)", "Current (pA)", "Instantaneous (Hz)")
     fig, axes = plt.subplots(3, 1, sharex=True, figsize=(8, 5), height_ratios=[3, 1, 2], layout="constrained")

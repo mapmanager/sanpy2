@@ -70,7 +70,7 @@ def test_download_layout_and_restored_provenance(archive: Archive, tmp_path: Pat
     for index, (here, there) in enumerate(zip(local, remote, strict=True)):
         assert here.source.locator == there.source.locator == archive.downloads[index]
         assert here.source.dandi == there.source.dandi
-        assert local.open(local.entries[index]).source.dandi == here.source.dandi
+        assert local.read_recording(local.filenames[index]).source.dandi == here.source.dandi
 
 
 def test_saved_collection_refers_to_archive(archive: Archive, tmp_path: Path) -> None:
@@ -143,7 +143,7 @@ def test_modified_or_draft_copy_keeps_local_source(archive: Archive, tmp_path: P
     assert "size differs" in caplog.text
     (root / "dandiset.yaml").write_text("identifier: DANDI:001261\nversion: draft\n")
     recordings = RecordingCollection.from_local_dandiset(root)
-    assert recordings.open(Path(PATHS[1])).source.locator == str(root / PATHS[1])
+    assert recordings.read_recording(PATHS[1]).source.locator == str(root / PATHS[1])
 
 
 @pytest.mark.parametrize("reference", [
@@ -195,5 +195,5 @@ def test_externally_transferred_file_opens_without_a_download(tmp_path: Path, wr
     located.local_path.parent.mkdir(parents=True)
     located.local_path.write_bytes(content)
     assert collection.locate_remote(entry).cache_hit
-    assert collection.open(entry).source.locator == located.download_url
+    assert collection.read_recording(entry).source.locator == located.download_url
     assert RecordingCollection.from_folder(tmp_path).locate_remote(entry) is None

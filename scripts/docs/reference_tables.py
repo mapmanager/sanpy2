@@ -5,6 +5,7 @@ it with the class docstring and a table, so the site always matches the code.
 
     <!-- generated: settings FiSettings -->
     <!-- generated: issues -->
+    <!-- generated: fields sanpy2.recording.ExperimentalMetadata -->
     <!-- generated: schema sanpy2.epochs -->
 """
 
@@ -20,6 +21,9 @@ from pydantic.fields import FieldInfo
 from sanpy2.native_analysis import settings
 from sanpy2.native_analysis.issues import IssueCode, issue_table
 
+# Headings such as "Args:" that only the Python reference knows how to show.
+GOOGLE_SECTION = re.compile(r"^(?:Args|Attributes|Returns|Raises|Note):$", re.MULTILINE)
+
 MARKER = re.compile(r"^<!-- generated: (.+?) -->$", re.MULTILINE)
 
 
@@ -31,6 +35,12 @@ def markdown_table(header: Iterable[str], rows: Iterable[Iterable[object]]) -> s
 
     header = list(header)
     return "\n".join([line(header), line(["---"] * len(header)), *map(line, rows)])
+
+
+def _type_name(annotation: object, module: str | None = None) -> str:
+    """Return a type as code, with "or" because a table cell cannot show a vertical bar in code."""
+    name = formatannotation(annotation, module).replace(f"{module}.", "")
+    return " or ".join(f"`{part}`" for part in name.split(" | ")) if "[" not in name else f"`{name.replace(' | ', ' or ')}`"
 
 
 def _setting_default(field: FieldInfo) -> str:
@@ -64,6 +74,19 @@ def issues_section() -> str:
     return f"{getdoc(IssueCode)}\n\n" + markdown_table(header, rows)
 
 
+def fields_section(path: str) -> str:
+    """Return the fields of one Pydantic model, to show below its docstring.
+
+    Args:
+        path: Full name of the class.
+    """
+    module, _, name = path.rpartition(".")
+    model = getattr(import_module(module), name)
+    rows = ((f"`{key}`", _type_name(field.annotation, module).removesuffix(" or `None`"),
+             _setting_default(field), field.description) for key, field in model.model_fields.items())
+    return markdown_table(("Field", "Type", "Default", "Description"), rows)
+
+
 def _schema_default(field: FieldInfo, spec: dict) -> str:
     if field.is_required():
         return "Required"
@@ -90,12 +113,12 @@ def schema_section(module_name: str) -> str:
         rows = []
         for name, field in model.model_fields.items():
             spec = schema["properties"][name]
-            annotation = formatannotation(field.annotation, model.__module__).replace(f"{model.__module__}.", "")
             rows.append((name, _schema_default(field, spec), spec.get("units"), spec.get("description"),
-                         f"`{annotation}`", spec.get("gui_category"), spec.get("gui_axis_label"),
+                         _type_name(field.annotation, model.__module__), spec.get("gui_category"), spec.get("gui_axis_label"),
                          spec.get("gui_visible_by_default")))
         header = ("Field", "Default", "Units", "Description", "Type", "Category", "Axis label", "Visible by default")
-        sections.append(f"### {model.__name__}\n\n{schema.get('description', '')}\n\n{markdown_table(header, rows)}")
+        purpose = GOOGLE_SECTION.split(schema.get("description", ""))[0].strip()
+        sections.append(f"### {model.__name__}\n\n{purpose}\n\n{markdown_table(header, rows)}")
     return "\n\n".join(sections)
 
 
@@ -105,7 +128,7 @@ def insert_tables(markdown: str) -> str:
     Raises:
         KeyError: Unknown kind of table.
     """
-    kinds = {"settings": settings_section, "issues": issues_section, "schema": schema_section}
+    kinds = {"settings": settings_section, "issues": issues_section, "fields": fields_section, "schema": schema_section}
 
     def section(match: re.Match[str]) -> str:
         kind, *names = match[1].split()

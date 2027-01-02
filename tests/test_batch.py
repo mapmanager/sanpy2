@@ -98,8 +98,8 @@ def test_native_pool_round_trip(tmp_path: Path) -> None:
         for plot in layout["plots"]:
             assert plot["showHover"] is False
             assert {plot["xColumn"], plot["yColumn"]} <= set(frame)
-    results.update_metadata("R000001", cell_id="curated")
-    assert results.get_pooled_tables("R000001").qc.cell_id.tolist() == ["curated"] * 2
+    results.update_metadata("a.abf", cell_id="curated")
+    assert results.get_pooled_tables("a.abf").qc.cell_id.tolist() == ["curated"] * 2
     qc = analyzer.collect(catalog, settings=AnalysisSettings(detection=None, qc=QcSettings()))
     report = qc.get_batch_report_df()
     assert report.batch_status.eq("analyzed").all()

@@ -160,7 +160,13 @@ def is_release(version: str | None) -> bool:
 
 @dataclass(frozen=True)
 class DandisetDownload:
-    """Locate a complete local Dandiset and count transferred and reused files."""
+    """Where a Dandiset was downloaded, and how many files were needed.
+
+    Attributes:
+        root: Folder of the Dandiset.
+        downloaded: How many files were downloaded.
+        reused: How many files were already there.
+    """
 
     root: Path
     downloaded: int
@@ -194,7 +200,25 @@ class CachedDandiAsset:
 
 @dataclass(frozen=True)
 class RemoteDandiset:
-    """Catalog a published Dandiset and cache files only when opened."""
+    """A published Dandiset on the DANDI Archive.
+
+    Use this to download a whole Dandiset:
+
+    ```python
+    dandiset = RemoteDandiset.from_url("https://dandiarchive.org/dandiset/001261")
+    download = dandiset.download_all("downloads")
+    collection = RecordingCollection.from_local_dandiset(download.root)
+    ```
+
+    To download only the recordings you open, use
+    RecordingCollection.from_source() instead.
+
+    Attributes:
+        dandiset_id: Six-digit identifier of the Dandiset.
+        version: Published version.
+        assets: The NWB files in the Dandiset. Each has a path and a size in
+            bytes.
+    """
 
     dandiset_id: str
     version: str
@@ -206,19 +230,22 @@ class RemoteDandiset:
 
     @classmethod
     def from_url(cls, url: str, *, open_url: UrlOpener = _open_url) -> "RemoteDandiset":
-        """List NWB assets from a public DANDI Archive URL or identifier.
+        """Find a published Dandiset and list its NWB files.
 
         Args:
-            url: Web URL or identifier such as 001261 or DANDI:001261/0.250917.2023.
-                The latest published version is used when none is given.
-            open_url: Reads one listing URL and returns a context-managed stream.
-                Supply this where urllib has no network access, as in a browser.
+            url: Web address or identifier of the Dandiset, such as
+                `"https://dandiarchive.org/dandiset/001261"` or `"001261"`. Add a
+                version, as in `"DANDI:001261/0.250917.2023"`, or leave it out for
+                the latest.
+            open_url: Function that opens a web address. The default works
+                everywhere except inside a web browser.
 
         Returns:
-            Catalog sorted by Dandiset-relative asset path.
+            The Dandiset. No recordings are downloaded yet.
 
         Raises:
-            ValueError: If the reference, version or a catalog page is invalid.
+            ValueError: The address is invalid, or the Dandiset has no published
+                version.
         """
         identifier, version = _parse_reference(url)
         if version is None:
@@ -295,28 +322,26 @@ class RemoteDandiset:
         return asset
 
     def download_all(self, data_dir: str | Path, *, workers: int = 4) -> DandisetDownload:
-        """Download every NWB asset into a standard local Dandiset directory.
+        """Download every NWB file and check that each one is complete.
 
-        Files keep their published paths beside dandiset.yaml and assets.yaml.
-        Each file is checked against its published SHA-256. Call again after an
-        interruption to verify and keep complete files and fetch the rest.
-        Existing files are never overwritten. dandiset.yaml is written last,
-        so its presence marks a complete new download.
+        If the download is interrupted, run it again. Files that are already complete
+        are kept.
 
         Args:
-            data_dir: Parent of the Dandiset directory, which is named by its
-                six-digit identifier.
-            workers: Number of concurrent transfers.
+            data_dir: Folder to download to. The Dandiset goes in a folder inside it
+                that is named by its identifier, such as 001261.
+            workers: How many files to download at the same time.
 
         Returns:
-            Dandiset directory for RecordingCollection.from_local_dandiset(),
-            with the number of files downloaded and reused.
+            Where the files are, as a
+            [DandisetDownload][sanpy2.loaders.dandi.DandisetDownload].
 
         Raises:
-            ValueError: If the worker count or manifest is invalid, or the
-                directory holds another version or unlisted NWB files.
-            FileExistsError: If a local file differs from its published asset.
-            OSError: If a transfer fails or does not match the manifest.
+            FileExistsError: A file on your computer differs from the published one.
+                It is not replaced.
+            OSError: A download failed.
+            ValueError: The folder contains another version or other NWB files, or
+                workers is less than 1.
         """
         if workers < 1:
             raise ValueError("workers must be at least one")

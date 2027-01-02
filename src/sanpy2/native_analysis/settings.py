@@ -148,13 +148,14 @@ class AnalysisSettings(Model):
 
     @classmethod
     def all_steps(cls, *, passive: bool = True) -> Self:
-        """Build the default collection request for one or many recordings.
+        """Turn on every measurement, each with its default settings.
 
         Args:
-            passive: Include seal-test and spike-free stimulus measurements.
+            passive: Whether to include the passive measurements of the seal test
+                and the stimulus. The default is True.
 
         Returns:
-            Fresh settings for spike detection, QC, FI and the requested passive roles.
+            Settings to pass to analyze() or CollectionAnalyzer.
         """
         return cls(
             qc=QcSettings(),

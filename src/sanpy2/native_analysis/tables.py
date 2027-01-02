@@ -24,12 +24,24 @@ from sanpy2.tables import model_frame
 
 @dataclass(frozen=True)
 class AnalysisTables:
-    """Expose an AnalysisRun as independent pandas tables.
+    """The results of one recording, as pandas tables.
 
-    File and FI summaries describe the recording. Sweeps, spikes, passive
-    pulses, QC windows grouped by sweep and FI steps have separate tables.
-    Issues link back to their owners. Empty tables retain their columns.
-    Editing a frame leaves the original snapshot unchanged.
+    A measurement you did not request gives an empty table. Combine tables with
+    the sweep_id column.
+
+    Attributes:
+        spikes: One row for each spike, with its threshold, height, width and
+            other features.
+        fi_steps: One row for each current step, with its firing rate and
+            adaptation.
+        fi: One row for the recording, with the rheobase and f-I slope.
+        passive: One row for each seal test and each stimulus without spikes,
+            with input resistance, time constant and sag.
+        qc: One row for each sweep, with the noise and drift of its baseline.
+        sweeps: One row for each sweep, with its number of spikes and whether
+            detection worked.
+        file: One row for the recording, with its total number of spikes.
+        issues: One row for each thing that could not be measured, and why.
     """
 
     file: pd.DataFrame

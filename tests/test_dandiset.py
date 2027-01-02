@@ -36,17 +36,20 @@ CONFIG = DandisetExportConfig(name="Test", description="Current clamp", license=
 
 
 def test_edits_before_analysis(catalog, tmp_path):
-    edited = catalog.update_metadata("R000001", animal_id="001", treatment="Drug")
+    edited = catalog.update_metadata("a.nwb", animal_id="001", treatment="Drug")
     assert edited.animal_id == "001"
-    assert catalog.open(catalog.entries[0]).metadata == edited
+    assert catalog.read_recording("a.nwb").metadata == edited
     assert catalog.get_collection_df().treatment.tolist() == ["Drug"]
     with pytest.raises(ValueError):
-        catalog.update_metadata("R000001", unknown="no")
-    for key in ("R000000", "R000001G2", "garbage", "R000002"):
+        catalog.update_metadata("a.nwb", unknown="no")
+    for name in ("R000001", "missing.nwb", ""):
         with pytest.raises(KeyError):
-            catalog.update_metadata(key, treatment="bad")
+            catalog.update_metadata(name, treatment="bad")
+    for index in (-1, 1):
+        with pytest.raises(ValueError, match="out of range"):
+            catalog.update_metadata("a.nwb", recording_index=index, treatment="bad")
     results = CollectionAnalyzer().collect(catalog, workers=2)
-    catalog.update_metadata("R000001", treatment=None)
+    catalog.update_metadata("a.nwb", treatment=None)
     assert results.get_pooled_tables().file.treatment.tolist() == ["Drug"]
     assert catalog.open_groups(catalog.entries[0])[0].metadata.treatment is None
     saved = catalog.save(tmp_path / "native")
@@ -56,7 +59,7 @@ def test_edits_before_analysis(catalog, tmp_path):
 
 @pytest.mark.parametrize("native", [False, True])
 def test_local_export(catalog, tmp_path, native, monkeypatch):
-    catalog.update_metadata("R000001", animal_id="001")
+    catalog.update_metadata("a.nwb", animal_id="001")
     if native:
         catalog = catalog.save(tmp_path / "native", waveform_backend="nwb")
     monkeypatch.setattr(dandiset, "_dandi", lambda *args: pytest.fail("Unexpected CLI invocation"))
@@ -84,7 +87,7 @@ def test_incomplete_export_not_published(catalog, tmp_path):
     target = tmp_path / "out"
     with pytest.raises(ValueError, match="source"):
         export_dandiset(catalog, target, CONFIG.model_copy(update={"identifier": "001261"}))
-    catalog.update_metadata("R000001", age=None)
+    catalog.update_metadata("a.nwb", age=None)
     with pytest.raises(ValueError, match="age"):
         export_dandiset(catalog, target, CONFIG)
     assert not target.exists()
@@ -164,19 +167,17 @@ def test_contact_preserves_existing_credit():
         config.model_copy(update={"contributors": (author, author)}).with_contact(author.name, "test@example.org")
 
 
-def test_clear_metadata(catalog, tmp_path, monkeypatch):
-    """Clear loader values and earlier edits in memory without reading the file."""
-    catalog.update_metadata("R000001", treatment="Drug", accept=False)
-    with monkeypatch.context() as patch:
-        patch.setattr(RecordingCollection, "open_groups", lambda *args: pytest.fail("Unexpected file read"))
-        catalog.clear_metadata("R000001")
-        for key in ("R000000", "garbage", "R000002"):
-            with pytest.raises(KeyError):
-                catalog.clear_metadata(key)
-    with pytest.raises(KeyError):
-        catalog.clear_metadata("R000001G2")  # valid key, but the file has one group
-    assert catalog.open(catalog.entries[0]).metadata == ExperimentalMetadata()
-    edited = catalog.update_metadata("R000001", animal_id="001", accept=False)
+def test_clear_metadata(catalog, tmp_path):
+    """Clear loader values and earlier edits in memory."""
+    catalog.update_metadata("a.nwb", treatment="Drug", accept=False)
+    catalog.clear_metadata("a.nwb")
+    for name in ("R000001", "missing.nwb"):
+        with pytest.raises(KeyError):
+            catalog.clear_metadata(name)
+    with pytest.raises(ValueError, match="out of range"):
+        catalog.clear_metadata("a.nwb", recording_index=1)
+    assert catalog.read_recording("a.nwb").metadata == ExperimentalMetadata()
+    edited = catalog.update_metadata("a.nwb", animal_id="001", accept=False)
     assert edited == ExperimentalMetadata(animal_id="001", accept=False)
     row, = catalog.save(tmp_path / "native").to_table().rows
     assert row.animal_id == "001" and row.accept is False

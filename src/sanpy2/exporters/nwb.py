@@ -180,19 +180,33 @@ def _identify_by_content(path: Path) -> str:
 
 
 def write_nwb(recording: Recording, path: str | Path) -> None:
-    """Validate and publish one current-clamp recording without analysis.
+    """Save one recording as an NWB file.
 
-    The identifier is derived from the contents. Writing an unchanged recording
-    again gives an identical file, and any edit gives a new identifier.
+    [Neurodata Without Borders](https://www.nwb.org) (NWB) is a standard format
+    that other software can open. The file has the voltage, the current and the
+    details of the animal, cell and equipment. It does not have the analysis.
+
+    ```python
+    write_nwb(recording, "my-recording.nwb")
+    ```
 
     Args:
-        recording: Normalized runtime samples, acquisition clocks and annotations.
-        path: New NWB file in an existing directory.
+        recording: Recording to save, with any changes you have made to it.
+        path: File to create. Its folder must exist.
 
     Raises:
-        FileExistsError: The destination already exists.
-        ValueError: Timing is missing or invalid, or NWB validation fails.
-        OSError: The file cannot be written or published.
+        FileExistsError: The file already exists.
+        ValueError: The recording has no acquisition time, or the file does not
+            meet the NWB standard.
+
+    Note:
+        NWB requires the time the recording was acquired. If it is missing, set
+        session_start_time with Recording.update_acquisition().
+
+        NWB has no place for some fields of
+        [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata], such as
+        condition and treatment. To keep every field, save the recording with
+        [NativeStore][sanpy2.native.NativeStore] as well.
     """
     _write_nwb(recording, Path(path))
 

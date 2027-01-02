@@ -21,19 +21,21 @@ def _readout(title: str, values: list[tuple[str, float | str | None]]) -> str:
 
 
 def fi_browser(session: AnalysisSession, *, sweep_id: int | None = None) -> "VBox":
-    """Inspect FI results and refit an inclusive current range without redetection.
+    """View the f-I curve in a notebook, and change which currents are fitted.
 
     Args:
-        session: Session with FI measurements. Applied edits replace only FI.
-        sweep_id: Initial source sweep. Defaults to the first firing step at
-            rheobase or the first sweep if there is no observed rheobase.
+        session: Recording and results to browse, as an
+            [AnalysisSession][sanpy2.native_analysis.analyzer.AnalysisSession].
+            Changing the fit changes the session.
+        sweep_id: ID of the sweep to start on. The default is the first sweep at
+            rheobase.
 
     Returns:
-        Browser with a linked step, curve, timing summary and fit controls.
+        The browser. Put it on the last line of a notebook cell to show it.
 
     Raises:
-        ValueError: FI has not been run.
-        KeyError: Unknown initial sweep.
+        KeyError: The recording has no such sweep.
+        ValueError: The session has no f-I results. Run analyze_fi() first.
     """
     import ipywidgets as w
     import plotly.graph_objects as go

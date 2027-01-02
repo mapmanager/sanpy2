@@ -17,12 +17,12 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import Protocol, Self
 
-from uuid import uuid4
 
 import pandas as pd
 import yaml
 
 from sanpy2._collection_writer import collection_row, publish_collection, save_group, write_pools, write_visibility
+from sanpy2._filenames import find_row, match_filename, row_filenames, short_names
 from sanpy2._file_tables import file_table_model, is_file_table, refresh_file_tables, write_file_table
 from sanpy2._storage import _csv_read, _csv_write, _write_schemas, compress_pool
 from sanpy2.analysis.epoch_inference import infer_epoch_roles
@@ -157,11 +157,28 @@ class ColumnVisibility:
 
 @dataclass(frozen=True)
 class RecordingCollection(ColumnVisibility, CollectionLayouts):
-    """List original files and hold metadata edits in memory until save().
+    """A group of ABF and NWB files to analyze or save together.
 
-    Each file is read again whenever it is needed and is never changed. Set
-    metadata with update_metadata, because an edited Recording is a separate
-    copy. Holds no analysis.
+    Create a RecordingCollection from a folder, a list of files or a Dandiset.
+    Then use update_metadata() to describe each recording, for example by its
+    condition:
+
+    ```python
+    folder = "my-data"  # a folder of ABF and NWB files
+    collection = RecordingCollection.from_folder(folder)
+    print(collection.filenames)  # the names you can use below
+    collection.update_metadata("cell1.abf", condition="control")
+    ```
+
+    Next, do one of these:
+
+    - Analyze and save the recordings with
+      [CollectionAnalyzer][sanpy2.analysis.batch.CollectionAnalyzer].
+    - Save them without analysis, with save().
+
+    Note:
+        The original files are never changed. Metadata you set is kept in memory
+        until you save.
     """
 
     root: Path
@@ -176,25 +193,24 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     _layouts: dict[str, Layout] = field(default_factory=dict, init=False, compare=False, repr=False)
     _overrides: dict[tuple[Path, int], dict[str, str | bool | None]] = field(
         default_factory=dict, init=False, compare=False, repr=False)
-    _selection_keys: dict[str, Path] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         """Allocate catalog-scoped keys independent of displayed row order."""
-        object.__setattr__(self, "_selection_keys", {uuid4().hex: entry for entry in self.entries})
 
     @classmethod
     def from_paths(cls, paths: Iterable[str | Path], *, registry: LoaderRegistry | None = None) -> Self:
-        """Catalog explicit local sources in selection order without reading files.
+        """Create a collection from a list of files.
 
         Args:
-            paths: Distinct paths, which may be staged later on demand.
-            registry: Optional format adapters.
+            paths: ABF or NWB files, in the order you want them listed.
+            registry: File readers to use. The default reads ABF and NWB.
 
         Returns:
-            A collection rooted at the common parent of the selected paths.
+            The recordings, in the order given. Files are not opened yet.
 
         Raises:
-            ValueError: Selection is empty, duplicated, unsupported or spans drives.
+            ValueError: The list is empty, repeats a file or includes an unsupported
+                format.
         """
         registry = registry if registry is not None else LoaderRegistry()
         sources = tuple(Path(p).expanduser().absolute() for p in paths)
@@ -209,7 +225,28 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     @classmethod
     def from_source(cls, source: str | Path, *, max_depth: int = 0,
                     cache_root: Path | None = None) -> "RecordingCollection":
-        """Catalog a local folder, downloaded Dandiset, or versioned DANDI URL."""
+        """Create a collection from a folder, a downloaded Dandiset or a web address.
+
+        Use this when the source can be any of the three, such as in a script that
+        takes it as an argument.
+
+        Args:
+            source: Where the recordings are. Choose one:
+
+                - A folder of ABF and NWB files.
+                - A folder that contains a downloaded
+                  [Dandiset](https://dandiarchive.org).
+                - The web address of a published Dandiset.
+            max_depth: How many levels of subfolders to search. Used only for a
+                folder of files.
+            cache_root: Folder for downloaded files. Required for a web address.
+
+        Returns:
+            The recordings found. Files from the web are downloaded when opened.
+
+        Raises:
+            ValueError: A web address was given without cache_root.
+        """
         if isinstance(source, str) and source.startswith(("https://", "http://")):
             if cache_root is None:
                 raise ValueError("Remote DANDI requires a cache_root")
@@ -286,10 +323,10 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
         identifier, version = self.dandiset_metadata or (None, None)
         return CollectionTable(tuple(
             RecordingRow(
-                selection_key=key, filename=entry.name, source=entry.as_posix(), format=entry.suffix.lower().lstrip("."),
+                filename=entry.name, source=entry.as_posix(), format=entry.suffix.lower().lstrip("."),
                 dandiset_id=identifier, dandiset_version=version, **self._overrides.get((entry, 0), {}),
             )
-            for key, entry in self._selection_keys.items()
+            for entry in self.entries
         ), visibility=self._visibility)
 
     def to_table(self) -> CollectionTable:
@@ -299,24 +336,60 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
             for i, entry in enumerate(self.entries) for g, rec in enumerate(self.open_groups(entry))
         ), visibility=self._visibility)
 
+    @property
+    def filenames(self) -> list[str]:
+        """The name of every file in the collection.
+
+        Each name is one you can use to choose a recording:
+
+        ```python
+        print(collection.filenames)
+        collection.update_metadata("cell1.abf", condition="control")
+        ```
+
+        A name is the file's own name, such as `"cell1.abf"`. If two folders have
+        a file with this name, the folder is included, as in `"day1/cell1.abf"`.
+        No files are opened.
+        """
+        return short_names(self._paths())
+
     def get_collection_df(self) -> pd.DataFrame:
-        """Open the catalog entries and return one DataFrame row per recording."""
+        """List the recordings and their experimental metadata.
+
+        Returns:
+            A table with one row per recording. Its columns include the filename,
+            the number of sweeps and every field of ExperimentalMetadata.
+
+        Note:
+            This opens every file, so it can be slow for a large collection.
+        """
         return self.to_table().to_dataframe()
 
     def save(self, path: str | Path, *, waveform_backend: WaveformBackend = DEFAULT_WAVEFORM_BACKEND) -> "SavedCollection":
-        """Save each recording without running detection or requiring analysis.
+        """Save the recordings and their experimental metadata, without analysis.
 
         Args:
-            path: New collection directory under an existing parent.
-            waveform_backend: Store signals in Zarr arrays or standard NWB files.
+            path: Folder to create. Its parent folder must exist.
+            waveform_backend: File format for the voltage and current. Choose one:
+
+                - `"nwb"` (default): [Neurodata Without Borders](https://www.nwb.org),
+                  a standard format that other software can open.
+                - `"zarr"`: SanPy2's own format, which stores the samples as
+                  [Zarr](https://zarr.dev) arrays.
 
         Returns:
-            Reopened collection with no selected analysis runs.
+            The saved collection, ready to use.
 
         Raises:
-            FileExistsError: Destination already exists.
-            ValueError: Invalid backend or incomplete NWB acquisition timing.
-            RuntimeError: A source could not be opened. No collection is published.
+            FileExistsError: The folder already exists.
+            ValueError: The format is unknown, or NWB was chosen for a recording
+                without an acquisition time.
+            RuntimeError: A recording could not be opened. Nothing is saved.
+
+        Note:
+            NWB requires the time each recording was acquired. Use `"zarr"` for
+            recordings that do not have one. The choice affects only the
+            voltage and current, not the metadata or analysis.
         """
         path = Path(path).resolve()
         if path.exists():
@@ -335,62 +408,110 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
             root.rename(path)
         return SavedCollection.open(path)
 
-    def open_selection(self, selection_key: str) -> tuple[Recording, ...]:
-        """Resolve a catalog key and load the groups available for selection."""
-        return self.open_groups(self._selection_keys[selection_key])
+    def read_recording(self, filename: str | Path, *, recording_index: int | None = None) -> Recording:
+        """Open one recording, including its voltage and current.
 
-    def update_metadata(self, item_id: str, **changes: str | bool | None) -> ExperimentalMetadata:
-        """Set metadata in memory. save() writes it. The source file never changes.
+        ```python
+        recording = collection.read_recording("cell1.abf")
+        ```
 
         Args:
-            item_id: Collection key from get_collection_df(), including any group suffix.
-            **changes: Experimental fields to replace. None clears a field.
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
 
         Returns:
-            Validated metadata including earlier edits. Future opens, analysis and
-            exports see the changes. Existing results remain independent snapshots.
+            The recording, including any experimental metadata you have set.
 
         Raises:
-            KeyError: The recording or group does not exist.
-            ValueError: An annotation is invalid.
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, or recording_index is missing or
+                too large.
+            RuntimeError: The file could not be opened.
         """
-        entry, group = self._locate(item_id)
-        groups = self.open_groups(entry)
-        if group >= len(groups):
-            raise KeyError(item_id)
-        metadata = groups[group].update_metadata(**changes).metadata
+        return self._locate(filename, recording_index)[2]
+
+    def update_metadata(self, filename: str | Path, *, recording_index: int | None = None,
+                        **changes: str | bool | None) -> ExperimentalMetadata:
+        """Set experimental metadata for one recording.
+
+        ```python
+        collection.update_metadata("cell1.abf", condition="control", cell_type="pyramidal")
+        ```
+
+        Args:
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+            **changes: Fields of
+                [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata] to set, such
+                as condition. Use None to clear a field.
+
+        Returns:
+            All experimental metadata of the recording, including earlier changes.
+
+        Raises:
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, recording_index is missing or too
+                large, ExperimentalMetadata has no such field, or the value is
+                invalid.
+
+        Note:
+            The change is kept in memory until you save. Results from an analysis
+            that has already run keep the metadata they had.
+        """
+        entry, group, recording = self._locate(filename, recording_index)
+        metadata = recording.update_metadata(**changes).metadata
         self._overrides.setdefault((entry, group), {}).update(changes)
         return metadata
 
-    def clear_metadata(self, item_id: str) -> None:
-        """Reset all metadata in memory to defaults. save() writes it.
+    def clear_metadata(self, filename: str | Path, *, recording_index: int | None = None) -> None:
+        """Clear all experimental metadata of one recording.
 
-        Every field becomes None, including values the loader copies from the
-        source file, except accept, which returns to True. The file is opened
-        only to check a key with a group suffix.
+        This includes values read from the original file, such as the animal and
+        species in an NWB file. Every field becomes None, except accept, which
+        returns to True.
 
         Args:
-            item_id: Collection key from get_collection_df(), including any group suffix.
+            filename: File of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
 
         Raises:
-            KeyError: The recording or group does not exist.
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, or recording_index is missing or
+                too large.
         """
-        entry, group = self._locate(item_id)
-        if group and group >= len(self.open_groups(entry)):
-            raise KeyError(item_id)
+        entry, group, _ = self._locate(filename, recording_index)
         self._overrides[entry, group] = ExperimentalMetadata().model_dump()
 
-    def _locate(self, item_id: str) -> tuple[Path, int]:
-        """Return the file and group index named by a collection key."""
-        number, _, suffix = item_id.removeprefix("R").partition("G")
-        try:
-            index = int(number) - 1
-            group = int(suffix or "1") - 1
-            if index < 0 or group < 0 or item_key(index, group) != item_id:
-                raise KeyError(item_id)
-            return self.entries[index], group
-        except (IndexError, ValueError):
-            raise KeyError(item_id) from None
+    def _paths(self) -> list[Path]:
+        """Return the full path of each file, which a filename is matched against."""
+        return [self.root / entry for entry in self.entries]
+
+    def _locate(self, filename: str | Path, recording_index: int | None) -> tuple[Path, int, Recording]:
+        """Open the one recording that a filename and index refer to.
+
+        Returns:
+            Its file, its position in the file and the recording.
+
+        Raises:
+            KeyError: The collection has no such file.
+            ValueError: The filename or index does not choose one recording.
+        """
+        entry = self.entries[match_filename(filename, self._paths())]
+        groups = self.open_groups(entry)
+        if recording_index is None:
+            if len(groups) > 1:
+                raise ValueError(f"{entry} contains {len(groups)} recordings. Choose one with recording_index.")
+            recording_index = 0
+        if not 0 <= recording_index < len(groups):
+            raise ValueError(f"recording_index {recording_index} is out of range. "
+                             f"{entry} contains {len(groups)} recording(s).")
+        return entry, recording_index, groups[recording_index]
 
     def _annotate(self, entry: Path, group: int, recording: Recording) -> Recording:
         changes = self._overrides.get((entry, group))
@@ -416,7 +537,21 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     @classmethod
     def from_folder(cls, root: Path, *, max_depth: int = 0,
                     registry: LoaderRegistry | None = None) -> "RecordingCollection":
-        """Discover supported paths through the requested folder depth."""
+        """Create a collection from the ABF and NWB files in a folder.
+
+        Args:
+            root: Folder that contains the recordings.
+            max_depth: How many levels of subfolders to search. The default, 0,
+                searches only the folder itself.
+            registry: File readers to use. The default reads ABF and NWB.
+
+        Returns:
+            The recordings found, in order of their path.
+
+        Raises:
+            FileNotFoundError: The folder does not exist.
+            ValueError: The depth is negative.
+        """
         if max_depth < 0:
             raise ValueError("Folder depth must be nonnegative")
         root = Path(root).resolve(strict=True)
@@ -470,18 +605,6 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
             identifier and is_release(version) and manifest_path.is_file()) else {}
         return cls(root, entries, registry, (identifier, version), _manifest=manifest)
 
-    def open(self, entry: Path) -> Recording:
-        """Open a discovered relative path without scanning other files."""
-        if entry not in self.entries:
-            raise ValueError(f"Path is not in the collection: {entry}")
-        if self._remote is not None:
-            recording = self._remote.open(PurePosixPath(entry), self.root)
-        else:
-            recording = self.registry.open(self.root / entry)
-            if self.dandiset_metadata is not None:
-                recording = self._with_dandiset(recording, entry)
-        return self._annotate(entry, 0, recording)
-
     def _with_dandiset(self, recording: Recording, entry: Path) -> Recording:
         dandiset_id, version = self.dandiset_metadata
         published = self._manifest.get(PurePosixPath(entry))
@@ -495,10 +618,30 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
 
 
 class SavedCollection(ColumnVisibility, CollectionLayouts):
-    """Open a saved SanPy2 Zarr with its metadata and any analysis.
+    """A saved group of recordings, with their results and metadata.
 
-    Metadata and analysis edits are written to disk immediately. Only the
-    summary table is held in memory. Waveforms are read on demand.
+    A saved collection is a folder on disk. There are two ways to make one:
+
+    - [CollectionAnalyzer][sanpy2.analysis.batch.CollectionAnalyzer] saves the
+      recordings and their analysis.
+    - RecordingCollection.save() saves the recordings without analysis.
+
+    Open the folder and read its tables:
+
+    ```python
+    saved = SavedCollection.open("my-analysis")
+    spikes = saved.get_pooled_tables().spikes
+    ```
+
+    Or open one recording by the name of its original file:
+
+    ```python
+    recording = saved.read_recording("cell1.abf")
+    ```
+
+    Note:
+        Changes are written to disk immediately. The voltage and current are read
+        only when you ask for a recording.
     """
 
     def __init__(self, root: Path, table_path: Path, rows: tuple[SavedRecordingRow, ...]) -> None:
@@ -527,17 +670,18 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
 
     @classmethod
     def open(cls, path: str | Path) -> Self:
-        """Read the batch index and summary CSV without opening any recording.
+        """Open a saved collection.
 
         Args:
-            path: Batch directory or its sanpy2.json file.
+            path: Folder of the collection, or the sanpy2.json file inside it.
 
         Returns:
-            Collection keyed by persisted recording IDs.
+            The collection. Recordings are not opened yet.
 
         Raises:
-            ValueError: Invalid index, table or duplicate recording ID.
-            OSError: A required file cannot be read.
+            FileNotFoundError: The folder is not a saved collection.
+            ValueError: The collection is damaged or was made by an incompatible
+                version of SanPy2.
         """
         root = Path(path).resolve()
         if root.name == "sanpy2.json":
@@ -564,12 +708,52 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         """
         return CollectionTable(tuple(self._rows.values()), SavedRecordingRow, self._visibility)
 
+    @property
+    def filenames(self) -> list[str]:
+        """The name of every original file in the collection.
+
+        Each name is one you can use to choose a recording:
+
+        ```python
+        print(saved.filenames)
+        recording = saved.read_recording("cell1.abf")
+        ```
+
+        A name is the file's own name, such as `"cell1.abf"`. If two folders have
+        a file with this name, the folder is included, as in `"day1/cell1.abf"`.
+        """
+        return row_filenames(self._rows.values())
+
     def get_collection_df(self) -> pd.DataFrame:
-        """Return the cached summary without reading any waveforms."""
+        """List the recordings, their experimental metadata and their spike counts.
+
+        Returns:
+            A table with one row per recording.
+        """
         return self.to_table().to_dataframe()
 
     def get_pooled_tables(self) -> PooledTables:
-        """Read enriched tables directly, without opening recordings or waveforms."""
+        """Read the results of every recording, combined into tables.
+
+        Each table covers one kind of result. For example, spikes has one row per
+        spike and fi has one row per recording. Every row includes the recording's
+        filename and experimental metadata, so you can group rows by any field of
+        ExperimentalMetadata, such as condition:
+
+        ```python
+        spikes = saved.get_pooled_tables().spikes
+        spikes.groupby("condition").threshold_mv.mean()
+        ```
+
+        Returns:
+            The same tables as
+            [AnalysisTables][sanpy2.native_analysis.tables.AnalysisTables], and
+            epochs, which has one row for each epoch. They are empty if the
+            collection has not been analyzed.
+
+        Raises:
+            ValueError: Some tables are missing or damaged.
+        """
         index = self._read_index()
         frames = {}
         found = [f"pooled_{name}" in index.tables for name in POOL_MODELS]
@@ -754,47 +938,94 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         return CollectionIndex.model_validate_json((self._root / "sanpy2.json").read_bytes())
 
     def get_batch_report_df(self) -> pd.DataFrame:
-        """Read the original batch report, or an empty table for a plain save."""
+        """List what happened to each recording when the folder was analyzed.
+
+        Use this to find recordings that failed, and why.
+
+        Returns:
+            A table with one row per recording, or an empty table if the collection
+            was saved without analysis.
+        """
         index = self._read_index()
         link = index.tables.get("batch_report")
         rows = () if link is None else _csv_read(self._csv_path(self._root, link.path), BatchReportRow)
         return model_frame(BatchReportRow, rows)
 
-    def update_metadata(self, recording_id: str, metadata: ExperimentalMetadata | None = None,
-                        **changes: str | bool | None) -> ExperimentalMetadata:
-        """Set metadata on disk now, then rewrite the summary and pooled tables.
+    def update_metadata(self, filename: str | Path, metadata: ExperimentalMetadata | None = None, *,
+                        recording_index: int | None = None, **changes: str | bool | None) -> ExperimentalMetadata:
+        """Set experimental metadata for one recording.
+
+        ```python
+        saved.update_metadata("cell1.abf", condition="control", cell_type="pyramidal")
+        ```
 
         Args:
-            recording_id: ID of a saved recording.
-            metadata: Complete replacement, mutually exclusive with keyword edits.
-            **changes: Fields to update. None clears an annotation.
+            filename: Original file of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list. You can also use a recording_id.
+            metadata: A complete ExperimentalMetadata that replaces the existing
+                one. Use this or changes, not both.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
+            **changes: Fields of
+                [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata] to set, such
+                as condition. Use None to clear a field.
 
         Returns:
-            Validated annotations. Analysis runs and waveforms remain unchanged.
+            All experimental metadata of the recording.
+
+        Raises:
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, recording_index is missing or too
+                large, ExperimentalMetadata has no such field, or the value is
+                invalid.
+
+        Note:
+            The change is written to disk immediately, and every table is updated.
+            Analysis results stay the same. To change many recordings, use
+            RecordingCollection before saving, which is faster.
         """
+        recording_id = self._recording_id(filename, recording_index)
         store = self.store(recording_id)
         edited = store.update_metadata(metadata, **changes)
         self._publish({**self._rows, recording_id: self._read_row(recording_id, self._rows[recording_id].run_id)})
         return edited
 
-    def clear_analysis(self, recording_id: str) -> None:
-        """Permanently delete all analysis of one recording on disk now.
+    def clear_analysis(self, filename: str | Path, *, recording_index: int | None = None) -> None:
+        """Permanently delete the analysis of one recording.
 
-        This removes every run, including spikes, QC, passive and FI, and its
-        rows in the summary and pooled tables. Waveforms and metadata are
-        unchanged. The batch report still describes the original batch.
+        The recording and its experimental metadata are kept. Its results are
+        removed from every table. Nothing happens if it has no analysis.
 
         Args:
-            recording_id: ID of a saved recording. Does nothing if it has no analysis.
+            filename: Original file of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list. You can also use a recording_id.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
 
         Raises:
-            KeyError: Unknown recording ID.
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, or recording_index is missing or
+                too large.
         """
+        recording_id = self._recording_id(filename, recording_index)
         store = self.store(recording_id)
         if self._rows[recording_id].run_id is not None:
             self._publish({**self._rows, recording_id: self._read_row(recording_id, None)})
         if store.run_ids():
             store.clear_analysis()
+
+    def _recording_id(self, filename: str | Path, recording_index: int | None) -> str:
+        """Find the ID of the one recording that a filename and index refer to.
+
+        A recording_id is returned unchanged.
+
+        Raises:
+            KeyError: The collection has no such recording.
+            ValueError: The filename or index does not choose one recording.
+        """
+        if filename in self._rows:
+            return str(filename)
+        return find_row(self._rows.values(), filename, recording_index).recording_id
 
     def _read_row(self, recording_id: str, run_id: str | None) -> SavedRecordingRow:
         """Read the current summary of one recording from its store."""
@@ -802,19 +1033,24 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         current = self.store(recording_id).read_metadata(run_id=run_id)
         return SavedRecordingRow.from_row(current, row.discovery_path).model_copy(update={"item_id": row.item_id})
 
-    def store(self, recording_id: str) -> NativeStore:
-        """Resolve a selected row to its independent store, including for edits.
+    def store(self, filename: str | Path, *, recording_index: int | None = None) -> NativeStore:
+        """Get the saved files of one recording, to work with them directly.
 
         Args:
-            recording_id: Persisted ID from the selected row.
+            filename: Original file of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list. You can also use a recording_id.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
 
         Returns:
-            Native store verified against the selected recording.
+            The recording, as a [NativeStore][sanpy2.native.NativeStore].
 
         Raises:
-            KeyError: Unknown recording ID.
-            ValueError: Invalid link or mismatched recording.
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, recording_index is missing or too
+                large, or the saved recording is missing or damaged.
         """
+        recording_id = self._recording_id(filename, recording_index)
         row = self._rows[recording_id]
         link = (self._root / row.discovery_path).resolve()
         if not link.is_relative_to(self._root) or link.name != "sanpy2.json" or not link.is_file():
@@ -824,34 +1060,45 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             raise ValueError("Linked store contains a different recording")
         return store
 
-    def read_recording(self, recording_id: str) -> Recording:
-        """Open the selected recording including waveform samples.
+    def read_recording(self, filename: str | Path, *, recording_index: int | None = None) -> Recording:
+        """Open one recording, including its voltage and current.
 
         Args:
-            recording_id: Persisted ID from the selected row.
+            filename: Original file of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list. You can also use a recording_id.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
 
         Returns:
-            Recording with current stored metadata.
+            The recording, including its experimental metadata.
 
         Raises:
-            KeyError: Unknown recording ID.
-            ValueError: Invalid recording link or data.
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, recording_index is missing or too
+                large, or the saved files are missing or damaged.
         """
-        return self.store(recording_id).read_recording()
+        return self.store(filename, recording_index=recording_index).read_recording()
 
-    def read_run(self, recording_id: str) -> AnalysisRun | None:
-        """Load the explicitly selected analysis without reading waveform samples.
+    def read_run(self, filename: str | Path, *, recording_index: int | None = None) -> AnalysisRun | None:
+        """Read the analysis of one recording, including the settings it used.
 
         Args:
-            recording_id: Persisted ID from the selected row.
+            filename: Original file of the recording, such as `"cell1.abf"`. Use a
+                name from the filenames list. You can also use a recording_id.
+            recording_index: Which recording to use when an NWB file contains
+                several, one for each electrode. The first is 0.
 
         Returns:
-            Selected analysis or None when no run is selected.
+            The analysis, as an
+                [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun], or None if the
+                recording has not been analyzed.
 
         Raises:
-            KeyError: Unknown recording or run.
-            ValueError: Invalid recording link or results.
+            KeyError: The collection has no such recording.
+            ValueError: Several recordings match, recording_index is missing or too
+                large, or the saved files are missing or damaged.
         """
+        recording_id = self._recording_id(filename, recording_index)
         run_id = self._rows[recording_id].run_id
         return None if run_id is None else self.store(recording_id).read_run(run_id)
 

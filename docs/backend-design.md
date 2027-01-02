@@ -289,14 +289,12 @@ QC, passive and FI outcomes do not affect detection coverage.
 | Represents | Original files | A SanPy2 Zarr on disk |
 | Metadata edits | In memory until `save()` | Written immediately |
 | Analysis | None | Read, added and cleared |
-| ID for one recording | item_id, such as R000001 | recording_id |
+| Choose one recording by | Filename | Filename or recording_id |
 
 `RecordingCollection.from_source()` accepts a local folder, a downloaded
 Dandiset (identified by dandiset.yaml), or a versioned DANDI URL with an explicit
 cache directory. `metadata_table()` exposes one row per source asset without
-opening waveform data. A catalog-scoped `selection_key` resolves a row
-independently of its display order. Opening a selection yields recording groups
-for that asset. Iteration opens one asset at a time, and `to_table()` opens all
+opening waveform data. `read_recording(filename)` opens one recording. Iteration opens one asset at a time, and `to_table()` opens all
 assets to obtain one row per group. Sweep counts and electrode identities
 remain unknown when the catalog cannot supply them without opening the file.
 SavedCollection reads those fields from the exported summary.
@@ -307,11 +305,11 @@ before sorting, with a group suffix for additional groups. This key is local
 to the collection. Use recording and run IDs for scientific provenance.
 
 A RecordingCollection stores only explicit edits by source entry and recording
-group. Use the item ID from get_collection_df(). An edit opens the selected
+group. Choose a recording by its filename. An edit opens the selected
 entry to validate its group and current metadata. It leaves source files alone.
-`clear_metadata(item_id)` resets every field in memory, including values copied by
+`clear_metadata(filename)` resets every field in memory, including values copied by
 the loader. accept returns to True and the others to null. It opens the entry
-only to check a key with a group suffix. Clear before setting fields to be sure
+to check how many recordings it has. Clear before setting fields to be sure
 that nothing else remains.
 Subsequent opens, worker processes, native saves and NWB exports apply the
 overrides. The lightweight metadata_table() lists assets before group resolution. It shows
@@ -330,16 +328,16 @@ Use `sanpy2.analysis.batch.CollectionAnalyzer` to analyze local collection entri
 
 `CollectionAnalyzer.collect(catalog)` keeps one fragment per analyzed item
 (summary, selected run and epochs) and a separate original attempt report.
-It releases waveform arrays. `update_metadata(item_id, treatment="Drug")`
-and `replace_run(item_id, run)` replace one fragment. Request
-`get_pooled_tables(item_id)` for the changed rows or omit the ID for fresh
+It releases waveform arrays. `update_metadata(filename, treatment="Drug")`
+and `replace_run(filename, run)` replace one fragment. Request
+`get_pooled_tables(filename)` for the changed rows or omit it for fresh
 full snapshots. A GUI can replace that item's rows, including removing
 obsolete spikes, without detecting again. Selection keys identify rows only
 within a pool. A spike index can denote a different event after reanalysis.
 
 `analyze(..., output_dir=...)` streams a separate batch directly to disk.
 It does not consume edits on an earlier in-memory BatchResults. For durable
-edits use SavedCollection.update_metadata with the persisted recording ID.
+edits use SavedCollection.update_metadata with the filename.
 Refresh after independent store edits or to change the selected run.
 
 Batch output uses a new local directory per invocation. Each asset is opened
@@ -434,7 +432,7 @@ refresh from the recording stores. As elsewhere, use one writer at a time.
 Each edit rewrites the summary and pooled tables, so set metadata before
 `save()` when changing many recordings.
 
-`SavedCollection.clear_analysis(recording_id)` permanently deletes every run of
+`SavedCollection.clear_analysis(filename)` permanently deletes every run of
 one recording. A run stores spikes, QC, passive and FI together, so they are
 cleared together. The pooled tables are removed with the last run. NicePool
 layouts and the original batch report remain.

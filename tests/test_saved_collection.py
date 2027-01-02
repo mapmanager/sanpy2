@@ -154,8 +154,8 @@ def test_reset_groups(tmp_path: Path) -> None:
     for name in ("a", "b"):
         writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
     catalog = RecordingCollection.from_folder(tmp_path)
-    catalog.update_metadata("R000001", cell_type="Ch+")
-    catalog.update_metadata("R000002", cell_type="Ch-")
+    catalog.update_metadata("a.abf", cell_type="Ch+")
+    catalog.update_metadata("b.abf", cell_type="Ch-")
     root = tmp_path / "batch"
     assert all(item.error is None for item in CollectionAnalyzer().analyze(
         catalog, output_dir=root, waveform_backend="zarr"))
@@ -214,7 +214,7 @@ def test_clear_analysis(tmp_path: Path) -> None:
     for name in ("a", "b"):
         writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
     catalog = RecordingCollection.from_folder(tmp_path)
-    catalog.update_metadata("R000001", animal_id="001", accept=False)
+    catalog.update_metadata("a.abf", animal_id="001", accept=False)
     root = tmp_path / "batch"
     list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
     saved = SavedCollection.open(root)
@@ -272,7 +272,7 @@ def test_failed_run_deletion(tmp_path: Path, monkeypatch) -> None:
     """Hide runs whose files cannot be deleted, keeping waveforms and metadata."""
     writeABF1(np.zeros((2, 1600)), str(tmp_path / "a.abf"), 10_000, units="mV")
     catalog = RecordingCollection.from_folder(tmp_path)
-    catalog.update_metadata("R000001", animal_id="001")
+    catalog.update_metadata("a.abf", animal_id="001")
     root = tmp_path / "batch"
     list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
     saved = SavedCollection.open(root)
@@ -303,8 +303,8 @@ def test_accept_never_filters(tmp_path: Path) -> None:
     catalog = RecordingCollection.from_paths([source])
     results = []
     for accept in (True, False):
-        catalog.update_metadata("R000001", accept=accept)
-        assert catalog.open(catalog.entries[0]).metadata.accept is accept
+        catalog.update_metadata(source.name, accept=accept)
+        assert catalog.read_recording(source.name).metadata.accept is accept
         assert catalog.to_table().rows[0].accept is accept
         root = tmp_path / str(accept)
         list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))

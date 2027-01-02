@@ -254,9 +254,9 @@ from sanpy2.collection import SavedCollection
 
 collection = SavedCollection.open("/path/to/new-batch")
 df = collection.get_collection_df()
-key = df.sort_values("spike_count", ascending=False).iloc[0].recording_id
-recording = collection.read_recording(key)
-run = collection.read_run(key)
+filename = df.sort_values("spike_count", ascending=False).iloc[0].filename
+recording = collection.read_recording(filename)
+run = collection.read_run(filename)
 ```
 
 The following example changes the saved recording. Assign real labels for
@@ -265,15 +265,15 @@ ID. Passing an entire metadata object replaces all annotations. Alternatively,
 pass only the fields to edit, as in `store.update_metadata(condition=None)`.
 
 ```python
-collection.update_metadata(key, animal_id="007", condition="baseline", user_1="left")
+collection.update_metadata(filename, animal_id="007", condition="baseline", user_1="left")
 df = collection.get_collection_df()
 print(df.groupby(["animal_id", "condition"], dropna=False).spike_count.describe())
 ```
 
 Refresh reads metadata and file summaries without reading waveforms.
 Appending a new run keeps the previous selection. To choose a specific
-run, use `collection.refresh(selections={key: other_run_id})` with an ID
-from `collection.store(key).run_ids()`. Reopen other clients after changing the summary.
+run, use `collection.refresh(selections={recording_id: other_run_id})` with an ID
+from `collection.store(filename).run_ids()`. Reopen other clients after changing the summary.
 For an original acquisition folder, RecordingCollection.metadata_table()
 lists unopened inputs and to_table() opens them. These operations do not
 select persisted runs.
@@ -390,7 +390,7 @@ from sanpy2.exporters.dandiset import DandisetExportConfig, export_dandiset
 
 folder = Path.home() / "data/nwb/dandiset_downloads/001261/sub-CG562"
 catalog = RecordingCollection.from_folder(folder)
-print(catalog.get_collection_df()[["item_id", "animal_id", "age", "sex"]])
+print(catalog.get_collection_df()[["filename", "animal_id", "age", "sex"]])
 config = DandisetExportConfig(
     name="CG562 current-clamp recordings",
     description="Three recordings derived from DANDI 001261.",
@@ -404,7 +404,7 @@ print(reopened.get_collection_df())
 Path("tmp/cg562-config.json").write_text(config.model_dump_json(indent=2))
 ```
 
-For verified corrections use `catalog.update_metadata("R000001", animal_id="...")`
+For verified corrections use `catalog.update_metadata("my-recording.nwb", animal_id="...")`
 before exporting. Supply an animal ID, sex, age or date of birth, species and
 the acquisition timing required by the NWB writer. The config's optional
 species fills missing values. Check the subject fields and timing for every

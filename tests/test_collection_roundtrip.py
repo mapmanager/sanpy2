@@ -52,7 +52,6 @@ def test_discovery_without_python_loader(batch: Path) -> None:
             assert [row["batch_status"] for row in rows] == ["saved", "saved", "failed"]
             continue
         assert len(rows) == 2
-        assert "selection_key" not in schema["properties"]
         assert SavedCollection.open(batch).to_table().column_schema == schema["properties"]
         for key in ("recording_id", "discovery_path", "run_id"):
             assert schema["properties"][key]["gui_visible_by_default"] is False
@@ -228,14 +227,14 @@ def test_runtime_fragments(tmp_path: Path, monkeypatch) -> None:
     assert pools.file.spike_count.tolist() == [0, 0]
     assert pools.sweeps.spike_count.isna().sum() == 2
     assert pools.issues.description.tolist() == ["test failure"] * 2
-    results.update_metadata("R000002", treatment="Drug")
-    changed = results.get_pooled_tables("R000002")
+    results.update_metadata("b.abf", treatment="Drug")
+    changed = results.get_pooled_tables("b.abf")
     assert changed.sweeps.treatment.tolist() == ["Drug"] * 2
     assert results.get_collection_df().treatment.isna().tolist() == [True, False]
     with pytest.raises(ValueError):
-        results.replace_run("R000002", items[0].run)
+        results.replace_run("b.abf", items[0].run)
     new = items[1].run.model_copy(update={"run_id": "00000000-0000-4000-8000-000000000001"})
-    results.replace_run("R000002", new)
+    results.replace_run("b.abf", new)
     assert results.get_pooled_tables().file.run_id.tolist() == [items[0].run.run_id, "00000000-0000-4000-8000-000000000001"]
     disabled = analyzer.collect(catalog, settings=AnalysisSettings())
     assert disabled.get_pooled_tables().passive.empty

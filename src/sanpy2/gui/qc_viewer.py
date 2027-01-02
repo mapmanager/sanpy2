@@ -13,17 +13,19 @@ if TYPE_CHECKING:
 
 
 def qc_browser(session: AnalysisSession, *, sweep_id: int | None = None) -> "VBox":
-    """Show selected raw windows and compare measurements across sweeps.
+    """View the baseline of each sweep in a notebook, and change where it is measured.
 
     Args:
-        session: Shared analysis session. Only Analyze QC replaces measurements.
-        sweep_id: Initial sweep ID, defaulting to the first sweep.
+        session: Recording and results to browse, as an
+            [AnalysisSession][sanpy2.native_analysis.analyzer.AnalysisSession].
+            Measuring again changes the session.
+        sweep_id: ID of the sweep to start on. The default is the first sweep.
 
     Returns:
-        Jupyter widget with settings, linked waveform panels and a summary.
+        The browser. Put it on the last line of a notebook cell to show it.
 
     Raises:
-        KeyError: Unknown initial sweep.
+        KeyError: The recording has no such sweep.
     """
     import ipywidgets as w
     import plotly.graph_objects as go

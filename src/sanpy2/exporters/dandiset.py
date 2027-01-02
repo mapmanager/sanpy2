@@ -42,37 +42,40 @@ class Contributor(Model):
 
 
 class DandisetExportConfig(Model):
-    """Describe a Dandiset to create from your recordings.
+    """The title, license and other details of a Dandiset you want to export.
 
-    Supply the title, license and credits that the investigators approved.
-    SanPy2 writes them to the exported dataset but does not upload anything.
-
-    Each recording supplies its own subject fields and acquisition time. A shared
-    species may fill missing experimental metadata without changing the recording.
-    Leave identifier unset for a new dataset, even when the source has an ID.
+    Only the name, description and license are required.
     """
 
-    name: str = field_info("Dataset title.", "Dataset", pattern=r"\S")
-    description: str = field_info("Dataset description.", "Dataset", pattern=r"\S")
-    license: str = field_info("Explicit license, e.g. spdx:CC0-1.0.", "Dataset", pattern=r"^spdx:\S+$")
-    identifier: str | None = field_info("Existing target DANDI identifier, six digits.", "Dataset",
+    name: str = field_info("Title of the Dandiset.", "Dataset", pattern=r"\S")
+    description: str = field_info("What the recordings are.", "Dataset", pattern=r"\S")
+    license: str = field_info("License for sharing the recordings, such as spdx:CC0-1.0.", "Dataset", pattern=r"^spdx:\S+$")
+    identifier: str | None = field_info("Six-digit DANDI identifier, if you already have one for this Dandiset.", "Dataset",
                                          default=None, pattern=r"^[0-9]{6}$")
     keywords: tuple[str, ...] = field_info("Search keywords.", "Dataset", default=())
-    study_target: tuple[str, ...] = field_info("Study objectives.", "Dataset", default=())
-    acknowledgement: str | None = field_info("Funding and other credit.", "Attribution", default=None)
+    study_target: tuple[str, ...] = field_info("What the study set out to learn.", "Dataset", default=())
+    acknowledgement: str | None = field_info("Funding and other acknowledgements.", "Attribution", default=None)
     protocol: tuple[str, ...] = field_info("Protocol links.", "Dataset", default=())
-    ethics_approval: tuple[dict, ...] = field_info("Source ethics approvals to review.", "Dataset", default=())
-    related_resources: tuple[dict, ...] = field_info("Publication and other resource links.", "Attribution", default=())
+    ethics_approval: tuple[dict, ...] = field_info("Ethics approvals, in the DANDI format.", "Dataset", default=())
+    related_resources: tuple[dict, ...] = field_info("Publications and other related work, in the DANDI format.", "Attribution", default=())
     contributors: tuple[Contributor, ...] = field_info("People and organizations to credit.", "Attribution", default=())
-    source_urls: tuple[AnyHttpUrl, ...] = field_info("Additional source dataset or DOI links.", "Attribution", default=())
-    species: str | None = field_info("Species for recordings missing it.", "Subject", default=None, pattern=r"\S")
+    source_urls: tuple[AnyHttpUrl, ...] = field_info("Web addresses of the datasets the recordings came from.", "Attribution", default=())
+    species: str | None = field_info("Species to use for recordings that do not have one.", "Subject", default=None, pattern=r"\S")
 
     @classmethod
     def from_source(cls, path: str | Path) -> "DandisetExportConfig":
-        """Prepare a candidate from a local Dandiset directory or YAML file.
+        """Start from the details of an existing Dandiset.
 
-        Review applicability, attribution and rights before exporting a subset.
-        Choose the new contact explicitly. No source emails or target IDs are assigned.
+        Use this when your recordings come from a published Dandiset. Check every
+        field before you export, because the original may describe more recordings or
+        species than yours.
+
+        Args:
+            path: Folder of the Dandiset, or its dandiset.yaml file.
+
+        Returns:
+            The details of the original. Its authors are kept, but not their email
+            addresses or who the contact was. Choose a contact with with_contact().
         """
         path = Path(path)
         source = yaml.safe_load((path / "dandiset.yaml" if path.is_dir() else path).read_bytes())
@@ -89,19 +92,22 @@ class DandisetExportConfig(Model):
                    related_resources=source.get("relatedResource", []), source_urls=[url] if url else [])
 
     def with_contact(self, name: str, email: str, *, include_in_citation: bool = False) -> "DandisetExportConfig":
-        """Return a new configuration with a derivative contact.
+        """Set the person to contact about the Dandiset.
 
         Args:
-            name: Person in Family, Given format. Matches existing people by name.
-            email: Contact address for the exported metadata.
-            include_in_citation: Credit a new contact in the citation. Existing
-                contributors retain their citation setting unless opting in.
+            name: Name as `"Family, Given"`. If it matches a contributor, that person
+                becomes the contact.
+            email: Email address of the contact. It is written to the Dandiset, so it
+                becomes public if you upload it.
+            include_in_citation: Whether to list a new person in the citation. The
+                default is False. Someone already listed stays listed.
 
         Returns:
-            Updated configuration preserving other roles, contacts and affiliations.
+            A copy of the details with the contact.
 
         Raises:
-            ValueError: Invalid name or address, or ambiguous contributor name.
+            ValueError: The name or email address is invalid, or several contributors
+                have this name.
         """
         name, email = name.strip(), email.strip()
         if not re.fullmatch(r"[^,]+,\s*[^,]+", name):
@@ -150,10 +156,19 @@ class DandisetExportConfig(Model):
 
 @dataclass(frozen=True)
 class DandisetExportReport:
-    """Published NWB paths and local asset validation, independent of registration.
+    """What export_dandiset() created, and any problems it found.
 
-    asset_validation_passed is the DANDI CLI outcome or None when skipped. It does
-    not certify archive metadata. Diagnostics contains the CLI findings.
+    Attributes:
+        output_dir: Folder of the Dandiset.
+        assets: The NWB files that were created.
+        identifier: DANDI identifier of the Dandiset, or None for a new one.
+        asset_validation_passed: Whether the files passed DANDI's checks, or None
+            if they were not checked.
+        diagnostics: What DANDI's checks reported.
+        metadata_validation_errors: Problems with the details of the Dandiset
+            that you should fix.
+        archive_metadata_errors: Details that are still missing because the
+            DANDI Archive adds them. They are normal before you upload.
     """
 
     output_dir: Path
@@ -214,23 +229,49 @@ def _dandi(*args: str) -> subprocess.CompletedProcess[str]:
 
 def export_dandiset(collection: RecordingCollection | SavedCollection, output_dir: str | Path,
                     config: DandisetExportConfig, *, validate: bool = True) -> DandisetExportReport:
-    """Write a new local directory and validate it before returning.
+    """Save a group of recordings as a Dandiset on your computer.
+
+    A Dandiset is a folder of NWB files that is ready for the
+    [DANDI Archive](https://dandiarchive.org). Nothing is uploaded.
+
+    ```python
+    config = DandisetExportConfig(
+        name="My recordings",
+        description="Current-clamp recordings from one experiment.",
+        license="spdx:CC0-1.0",
+    )
+    report = export_dandiset(collection, "my-dandiset", config)
+    ```
 
     Args:
-        collection: A source catalog with current edits or a saved native collection.
-        output_dir: New directory under an existing parent.
-        config: Dataset-level metadata, independent of original source identity.
-        validate: Use isolated DANDI organization and validation. False uses
-            local item-based names and still validates each NWB with PyNWB.
+        collection: Recordings to save, as a
+            [RecordingCollection][sanpy2.collection.RecordingCollection] or a
+            [SavedCollection][sanpy2.collection.SavedCollection].
+        output_dir: Folder to create. Its parent folder must exist.
+        config: Title, license and other details of the Dandiset, as
+            [DandisetExportConfig][sanpy2.exporters.dandiset.DandisetExportConfig].
+        validate: Whether to name and check the files with DANDI's own tools.
+            The default is True. False works offline, but checks only that each
+            file meets the NWB standard.
 
     Returns:
-        Published asset paths and local validation outcome. Validation findings
-        leave the organized files available for inspection.
+        The files that were created and any problems that were found, as a
+        [DandisetExportReport][sanpy2.exporters.dandiset.DandisetExportReport].
 
     Raises:
-        FileExistsError: The destination exists.
-        ValueError: Empty collection, missing subject data or invalid NWB.
-        RuntimeError: The organizer failed or did not preserve every recording.
+        FileExistsError: The folder already exists.
+        ValueError: The collection is empty, or a recording is missing a detail
+            listed in the note.
+        RuntimeError: DANDI's tools are not installed or could not organize the
+            files.
+
+    Note:
+        Every recording needs an animal_id, species, sex, and age or date of
+        birth, as well as the time it was acquired. An animal_id can contain
+        only letters, numbers, hyphens and underscores.
+
+        DANDI's tools need [uv](https://docs.astral.sh/uv/), and an internet
+        connection the first time.
     """
     target = Path(output_dir).absolute()
     if target.exists() or target.is_symlink():
@@ -249,11 +290,12 @@ def export_dandiset(collection: RecordingCollection | SavedCollection, output_di
                 recording = recording.update_metadata(species=config.species)
             meta = recording.metadata
             subject = meta.animal_id or ""
+            name = recording.to_row().filename
             if not re.fullmatch(r"[A-Za-z0-9_-]+", subject):
-                raise ValueError(f"{key}: supply a path-safe animal_id")
+                raise ValueError(f"{name}: supply an animal_id with only letters, numbers, hyphens and underscores")
             if not (meta.species and meta.sex and
                     (meta.age or recording.acquisition.date_of_birth)):
-                raise ValueError(f"{key}: provide species, sex and age or date_of_birth")
+                raise ValueError(f"{name}: provide species, sex and age or date_of_birth")
             source = recording.source.dandi
             if source and source.dandiset_id:
                 if source.dandiset_id == config.identifier:
