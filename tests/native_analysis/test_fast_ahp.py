@@ -56,7 +56,7 @@ def test_next_onset_is_exclusive() -> None:
     event = _event(-70, -65, -60, 30, -60)
     assert event.fast_ahp_mv == -70
     assert event.fast_ahp_hw50_s is None
-    assert "next onset" in event.issues[0].description
+    assert "next threshold" in event.issues[0].description
     assert event.issues[0].boundary == "next_onset"
 
 

@@ -22,15 +22,15 @@ class FiStepResult(Model):
     The recording's FiResult summarizes these steps across currents.
     """
 
-    epoch_id: int = info("Local stimulus ID.", "FI")
-    start_s: float = info("Inclusive stimulus onset.", "FI", "s")
-    stop_s: float = info("Exclusive stimulus end.", "FI", "s")
-    duration_s: float = info("Stimulus length.", "FI", "s", gt=0)
+    epoch_id: int = info("Epoch ID on this sweep.", "FI")
+    start_s: float = info("Inclusive start of the stim epoch.", "FI", "s")
+    stop_s: float = info("Exclusive end of the stim epoch.", "FI", "s")
+    duration_s: float = info("Duration of the stim epoch.", "FI", "s", gt=0)
     holding_current_pa: float | None = info("Adjacent baseline current.", "FI", "pA")
     delta_current_pa: float | None = info("Stimulus minus holding current.", "FI", "pA", title="Current step")
-    spike_count: int = info("Thresholds in this stimulus.", "FI", ge=0)
+    spike_count: int = info("Thresholds in the stim epoch.", "FI", ge=0)
     frequency_hz: float = info("Spike count divided by stimulus duration.", "FI", "Hz")
-    first_spike_latency_s: float | None = info("First threshold minus stimulus onset.", "FI", "s", default=None)
+    first_spike_latency_s: float | None = info("First threshold minus the start of the stim epoch.", "FI", "s", default=None)
     first_isi_s: float | None = info("First complete stimulus interval.", "FI", "s", default=None)
     second_isi_s: float | None = info("Second complete stimulus interval.", "FI", "s", default=None)
     last_isi_s: float | None = info("Last complete stimulus interval.", "FI", "s", default=None)
@@ -152,7 +152,7 @@ def summarize_fi(steps: dict[int, FiStepResult], settings: FiSettings) -> FiResu
                                "No positive step with detected spikes."))
     if steps and np.ptp([s.duration_s for s in steps.values()]) > 1e-9:
         issues.append(fi_issue(IssueCode.INCONSISTENT_STIMULUS_DURATION, "frequency_hz",
-                               "Pulse durations differ. Rates use individual durations.", warning=True))
+                               "The stim epochs differ in duration. Each frequency uses its own duration.", warning=True))
     if len(rates) >= 2:
         drops = -np.diff(list(rates.values()))
         decreases = drops[drops > 1e-12]

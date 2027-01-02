@@ -57,8 +57,8 @@ def analyze(recording: Recording, settings: AnalysisSettings = AnalysisSettings(
         recording: Recording to analyze.
         settings: Which measurements to make, as
             [AnalysisSettings][sanpy2.native_analysis.settings.AnalysisSettings]. The
-            default only detects spikes. Use AnalysisSettings.all_steps() to make
-            every measurement.
+            default only detects spikes. Use AnalysisSettings.all_steps() to also run
+            the passive, FI and QC analysis.
 
     Returns:
         The results, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun].
@@ -135,7 +135,7 @@ def _passive_sweep(sweep: Sweep, previous: SweepResult, settings: PassiveSetting
     result = None
     if len(pulses) > 1:
         issues.append(AnalysisIssue(feature=slot, feature_group=slot, code=IssueCode.AMBIGUOUS_EPOCH,
-                                    description="Multiple matching pulses. Select pulse_start_s."))
+                                    description="Several epochs have this role. Choose one with pulse_start_s."))
     elif pulses:
         pulse = pulses[0]
         if settings.role == "stim" and previous.detection_status != "ok":
@@ -200,7 +200,7 @@ def analyze_fi(recording: Recording, settings: FiSettings = FiSettings(), *, run
         if row.detection_status != "ok" or not pulses:
             continue
         if len(pulses) > 1:
-            diagnostics[sid] = fi_issue(IssueCode.AMBIGUOUS_EPOCH, "fi", "Select a unique stimulus onset.")
+            diagnostics[sid] = fi_issue(IssueCode.AMBIGUOUS_EPOCH, "fi", "Several epochs have the role stim. Choose one with pulse_start_s.")
             continue
         pulse, = pulses
         if pulse.waveform_type != WaveformType.STEP:
@@ -251,10 +251,10 @@ def analyze_qc(recording: Recording, settings: QcSettings = QcSettings(), *,
 
 
 class AnalysisSession:
-    """Analyze one recording step by step, and change the settings as you go.
+    """Analyze one recording one step at a time.
 
-    Use this to try different settings. To make every measurement once, use
-    analyze().
+    Use this to compare results with different DetectionParameters, PassiveSettings,
+    FiSettings or QcSettings. To run every step once, use analyze().
 
     ```python
     session = AnalysisSession(recording)
@@ -263,21 +263,19 @@ class AnalysisSession:
     session.run.to_tables().fi
     ```
 
-    Each method returns the results so far as an
-    [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun], which is also available
-    as session.run.
+    Each method returns a new [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun],
+    which replaces session.run.
 
     Args:
         recording: Recording to analyze.
-        run: Earlier results to continue from. The default starts with none.
+        run: AnalysisRun to continue from. The default starts with an empty one.
 
     Raises:
-        ValueError: The results belong to another recording.
+        ValueError: The AnalysisRun belongs to another recording.
 
     Note:
-        Detecting spikes again clears the f-I results and the passive
-        measurements of the stimulus, because both depend on the spikes. Run
-        those steps again afterwards.
+        analyze_spikes() clears the FI results and the passive results for the stim
+        epoch, because both depend on the spikes. Run those steps again afterwards.
     """
 
     def __init__(self, recording: Recording, run: AnalysisRun | None = None) -> None:
@@ -310,17 +308,17 @@ class AnalysisSession:
         return self.recording
 
     def analyze_firing(self, parameters: DetectionParameters = DetectionParameters()) -> AnalysisRun:
-        """Detect spikes, then measure everything that depends on them.
+        """Run spike detection, QC, FI and the passive analysis of the stim epoch.
 
-        This also measures the baseline of each sweep. Results for the seal test are
-        kept. The other measurements use their default settings.
+        Passive results for the seal_test epoch are kept. QC, FI and passive use the
+        default QcSettings, FiSettings and PassiveSettings.
 
         Args:
-            parameters: What counts as a spike. The default uses the default
-                DetectionParameters.
+            parameters: Detection parameters, as
+                [DetectionParameters][sanpy2.native_analysis.parameters.DetectionParameters].
 
         Returns:
-            The results so far.
+            The new AnalysisRun.
         """
         settings = AnalysisSettings(
             detection=parameters, qc=QcSettings(), stim_passive=PassiveSettings(role="stim"),
@@ -330,14 +328,13 @@ class AnalysisSession:
         return self.run
 
     def analyze_fi(self, settings: FiSettings = FiSettings()) -> AnalysisRun:
-        """Measure the firing rate at each current step and fit the f-I curve.
+        """Run the FI analysis, which fits spike frequency against stimulus current.
 
         Args:
-            settings: Which currents to fit. The default uses the default
-                FiSettings.
+            settings: Which currents to fit, as FiSettings.
 
         Returns:
-            The results so far.
+            The new AnalysisRun.
 
         Raises:
             ValueError: Spikes have not been detected. Run analyze_spikes() first.
@@ -346,14 +343,13 @@ class AnalysisSession:
         return self.run
 
     def analyze_qc(self, settings: QcSettings = QcSettings()) -> AnalysisRun:
-        """Measure the noise and drift of each sweep's baseline.
+        """Run QC, which measures the baseline mean, RMS and slope of each sweep.
 
         Args:
-            settings: Where to measure the baseline. The default uses the default
-                QcSettings.
+            settings: The pre and post windows, as QcSettings.
 
         Returns:
-            The results so far.
+            The new AnalysisRun.
         """
         self.run = analyze_qc(self.recording, settings, run=self.run)
         return self.run
@@ -362,11 +358,11 @@ class AnalysisSession:
         """Detect spikes and measure their features.
 
         Args:
-            parameters: What counts as a spike. The default uses the default
-                DetectionParameters.
+            parameters: Detection parameters, as
+                [DetectionParameters][sanpy2.native_analysis.parameters.DetectionParameters].
 
         Returns:
-            The results so far.
+            The new AnalysisRun.
         """
         self.run = analyze_spikes(self.recording, parameters, run=self.run)
         return self.run
@@ -379,14 +375,13 @@ class AnalysisSession:
         ```
 
         Args:
-            settings: Which pulse to measure. Its role is one of:
+            settings: Which epoch to measure, as PassiveSettings. Its role is one of:
 
-                - `"seal_test"`: the small test pulse.
-                - `"stim"`: the main current step, on sweeps where it causes no
-                  spikes.
+                - `"seal_test"`: the seal test epoch.
+                - `"stim"`: the stimulus epoch, on sweeps where it has no spikes.
 
         Returns:
-            The results so far. Results for the other role are kept.
+            The new AnalysisRun. Passive results for the other role are kept.
 
         Raises:
             ValueError: The role is `"stim"` and spikes have not been detected. Run

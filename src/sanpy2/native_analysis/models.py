@@ -76,12 +76,12 @@ class SpikeResult(Model):
     boundaries. The first event in each sweep has no preceding interval.
 
     The general trough is the lowest post-peak voltage within the search
-    interval. Unlike the fast AHP it may lie above onset or lack recovery.
+    interval. Unlike the fast AHP it may lie above threshold or lack recovery.
 
     A missing crossing can leave a width null while preserving the other
     crossing and the event. Inspect issues for measurement failures and
-    field metadata for overlay coordinates. RecordedSpike adds the onset
-    epoch when the event joins a run.
+    field metadata for overlay coordinates. RecordedSpike adds the epoch when the
+    event joins an AnalysisRun.
     """
 
     spike_id: int = field_info("Zero-based event index.", "Identity")
@@ -91,14 +91,14 @@ class SpikeResult(Model):
         "Reciprocal of isi_s at the later threshold. Missing on the first sweep spike.", "Timing", "Hz",
         default=None, gt=0)
     threshold_sample: int = info("Start of the above-threshold interval containing maximum upstroke.", "onset", "samples")
-    threshold_s: float = info("Time of onset.", "onset", "s", title="Onset time")
-    threshold_mv: float = _feature("Voltage at onset.", "onset", "mV", "Onset",
+    threshold_s: float = info("Time of threshold.", "onset", "s", title="Onset time")
+    threshold_mv: float = _feature("Voltage at threshold.", "onset", "mV", "Onset",
                                    _point("vm", "threshold"), _point("dvdt", "threshold"), title="Onset voltage")
-    threshold_dvdt: float = info("Derivative at the onset sample.", "onset", "mV/ms", title="Onset dV/dt")
+    threshold_dvdt: float = info("Derivative at the threshold sample.", "onset", "mV/ms", title="Onset dV/dt")
     peak_sample: int = info("Sample of the voltage maximum.", "peak", "samples")
     peak_s: float = info("Time of peak.", "peak", "s", title="Peak time")
     peak_mv: float = _feature("Voltage at peak.", "peak", "mV", "Peak", _point("vm", "peak"), title="Peak voltage")
-    height_mv: float = info("Peak minus onset voltage.", "peak", "mV")
+    height_mv: float = info("Peak minus threshold voltage.", "peak", "mV")
     upstroke_sample: int = info("Maximum rising derivative sample.", "upstroke", "samples")
     upstroke_s: float = info("Time of maximum upstroke.", "upstroke", "s", title="Upstroke time")
     upstroke_mv: float = info("Voltage at maximum upstroke.", "upstroke", "mV", title="Upstroke voltage")
@@ -107,7 +107,7 @@ class SpikeResult(Model):
     downstroke_sample: int | None = info("Minimum falling derivative sample.", "downstroke", "samples", default=None)
     downstroke_s: float | None = info("Time of maximum downstroke.", "downstroke", "s", default=None, title="Downstroke time")
     downstroke_mv: float | None = info("Voltage at maximum downstroke.", "downstroke", "mV", default=None, title="Downstroke voltage")
-    downstroke_dvdt: float | None = _feature("Most negative derivative through return to onset voltage.",
+    downstroke_dvdt: float | None = _feature("Most negative derivative through return to threshold voltage.",
                                             "downstroke", "mV/ms", "Downstroke", _point("vm", "downstroke"),
                                             _point("dvdt", "downstroke"), default=None)
     upstroke_downstroke_ratio: float | None = info(
@@ -120,7 +120,7 @@ class SpikeResult(Model):
         _point("vm", "trough"), default=None, title="Trough voltage")
     trough_latency_s: float | None = info("Time from peak to trough.", "trough", "s", default=None)
     trough_amplitude_mv: float | None = _feature(
-        "Onset voltage minus trough voltage.", "trough", "mV", "Trough amplitude",
+        "Threshold voltage minus trough voltage.", "trough", "mV", "Trough amplitude",
         FeaturePlot(signal="vm", geometry="segment", x="trough_s", y="threshold_mv",
                     x2="trough_s", y2="trough_mv"), default=None)
     hw10_s: float | None = _width(10)
@@ -146,14 +146,14 @@ class SpikeResult(Model):
     fast_ahp_sample: int | None = info("First sample of the confirmed trough.", "fast_ahp", "samples", default=None)
     fast_ahp_s: float | None = info("Time of the trough.", "fast_ahp", "s", default=None, title="Fast AHP time")
     fast_ahp_mv: float | None = _feature(
-        "Minimum voltage below onset with subsequent recovery.", "fast_ahp", "mV", "Fast AHP",
+        "Minimum voltage below threshold with subsequent recovery.", "fast_ahp", "mV", "Fast AHP",
         _point("vm", "fast_ahp"), default=None, title="Fast AHP voltage")
     fast_ahp_amplitude_mv: float | None = _feature(
-        "Onset voltage minus trough voltage.", "fast_ahp", "mV", "Fast AHP amplitude",
+        "Threshold voltage minus trough voltage.", "fast_ahp", "mV", "Fast AHP amplitude",
         FeaturePlot(signal="vm", geometry="segment", x="fast_ahp_s", y="threshold_mv",
                     x2="fast_ahp_s", y2="fast_ahp_mv"), default=None)
     fast_ahp_latency_s: float | None = info("Time from peak to trough.", "fast_ahp", "s", default=None)
-    fast_ahp_hw50_mv: float | None = info("Midpoint of onset and trough voltages.", "fast_ahp", "mV", default=None, title="Fast AHP HW50 voltage")
+    fast_ahp_hw50_mv: float | None = info("Midpoint of threshold and trough voltages.", "fast_ahp", "mV", default=None, title="Fast AHP HW50 voltage")
     fast_ahp_hw50_falling_s: float | None = _crossing_point("fast_ahp_hw50", "falling")
     fast_ahp_hw50_rising_s: float | None = _crossing_point("fast_ahp_hw50", "rising")
     fast_ahp_hw50_s: float | None = _feature(

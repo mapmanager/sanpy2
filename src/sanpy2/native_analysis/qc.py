@@ -1,4 +1,4 @@
-"""Describe raw voltage variability and drift without grading sweeps."""
+"""Measure QC windows of the raw voltage, without grading sweeps."""
 
 from typing import Literal
 
@@ -20,7 +20,7 @@ def _line(side: str, start: str, end: str) -> FeaturePlot:
 
 
 class QcResult(Model):
-    """Describe raw voltage variability and drift on one sweep.
+    """Describe the raw voltage in the pre and post windows of one sweep.
 
     The pre and post windows use sweep-relative seconds with exclusive
     stops. Each can succeed independently. Paired changes use post minus

@@ -183,8 +183,8 @@ def write_nwb(recording: Recording, path: str | Path) -> None:
     """Save one recording as an NWB file.
 
     [Neurodata Without Borders](https://www.nwb.org) (NWB) is a standard format
-    that other software can open. The file has the voltage, the current and the
-    details of the animal, cell and equipment. It does not have the analysis.
+    that other software can open. The file has the voltage, the current, the acquisition
+    metadata and some of the experimental metadata. It does not have any AnalysisRun.
 
     ```python
     write_nwb(recording, "my-recording.nwb")

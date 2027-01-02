@@ -19,10 +19,10 @@ def _value(pulse: PassiveResult | None, name: str) -> float | None:
 
 
 def passive_browser(session: AnalysisSession, *, sweep_id: int | None = None, residuals: bool = False) -> "VBox":
-    """View the passive responses in a notebook, and change how they are measured.
+    """View the passive results in a notebook, and edit the PassiveSettings.
 
     Args:
-        session: Recording and results to browse, as an
+        session: Session to browse, as an
             [AnalysisSession][sanpy2.native_analysis.analyzer.AnalysisSession].
             Measuring again changes the session.
         sweep_id: ID of the sweep to start on. The default is the first sweep.

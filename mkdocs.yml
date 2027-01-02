@@ -35,6 +35,8 @@ hooks:
 
 plugins:
   - search
+  # Lets a docstring link to a heading on any page.
+  - autorefs
   # Writes the Python reference from the docstrings in src/.
   - mkdocstrings:
       handlers:
@@ -73,14 +75,20 @@ plugins:
 markdown_extensions:
   - admonition
   - tables
+  # Lets a heading use a class name as its address, so that docstrings can link to it.
+  - attr_list
   - toc:
       permalink: true
   - pymdownx.highlight
   - pymdownx.superfences
 
-# Plans and design notes that are not part of the site.
+# Plans and notes for maintainers, which stay in the repository.
 exclude_docs: |
   /roadmaps/
+  /backend-design.md
+  /development-workflows.md
+  /documentation-site.md
+  /upstream-references.md
   /nwb-extension-proposal.md
 
 validation:
@@ -90,15 +98,14 @@ validation:
 nav:
   - Home: index.md
   - Get started: get-started.md
-  - Analysis guide: analysis-guide.md
   - Notebooks:
       - notebooks/README.md
       - Analyze a recording:
           - Detect spikes: notebooks/detect_spikes.ipynb
-          - Spike measurements in detail: notebooks/native_analysis/native_detection.ipynb
-          - Firing versus current: notebooks/native_analysis/fi_analysis.ipynb
-          - Passive properties: notebooks/native_analysis/passive_analysis.ipynb
-          - Baseline stability: notebooks/native_analysis/qc_analysis.ipynb
+          - Spike detection: notebooks/native_analysis/native_detection.ipynb
+          - FI: notebooks/native_analysis/fi_analysis.ipynb
+          - Passive: notebooks/native_analysis/passive_analysis.ipynb
+          - QC: notebooks/native_analysis/qc_analysis.ipynb
           - Plot results: notebooks/plotting.ipynb
       - Work with many recordings:
           - Analyze a folder: notebooks/batch_analysis.ipynb
@@ -112,8 +119,9 @@ nav:
           - Dandiset: notebooks/dandiset_export.ipynb
       - Compare with Allen IPFX: notebooks/comparison/native_vs_ipfx.ipynb
   - Measurements:
+      - Epochs: epochs.md
       - How each is calculated: native-analysis.md
-      - Settings: settings.md
+      - Detection parameters: detection-parameters.md
       - Issue codes: native-issues.md
       - Comparison with other methods: neuronal-feature-reference.md
   - Python reference:
@@ -122,11 +130,7 @@ nav:
       - Collections: reference/collections.md
       - Plots: reference/plots.md
       - NWB and Dandisets: reference/nwb-and-dandisets.md
-  - Developers:
-      - Workflows: development-workflows.md
-      - This site: documentation-site.md
-      - Design: backend-design.md
-      - File format: native-zarr-layout.md
+  - File format:
+      - Read a saved collection: native-zarr-layout.md
       - Schema reference: schema-reference.md
-      - Upstream references: upstream-references.md
   - About: about.md

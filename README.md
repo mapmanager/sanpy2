@@ -9,7 +9,8 @@ SanPy2 analyzes whole-cell current-clamp recordings in Python. Give it a recordi
 folder of recordings and get tables of spikes, firing rates and membrane properties, ready
 to plot and share.
 
-**[Try it in your browser](https://mapmanager.github.io/sanpy2-web/)**, with nothing to install.
+SanPy2 is a Python package. **[SanPy2 Web](https://mapmanager.github.io/sanpy2-web/)** is a separate
+graphical user interface (GUI) that uses SanPy2. It runs in your browser, with nothing to install.
 
 **[Read the documentation](https://mapmanager.github.io/sanpy2/)** for guides and worked examples.
 
@@ -17,13 +18,13 @@ to plot and share.
 
 - **Spikes.** Detect every spike and measure more than 30 features of each, including
   threshold, height, half-width, upstroke and downstroke speed, and afterhyperpolarization.
-- **Firing (f–I).** Measure how firing rate changes with injected current, including
-  rheobase, f–I slope, maximum rate, first-spike latency and adaptation.
-- **Passive properties.** Measure resting membrane potential, input resistance, membrane
+- **FI.** Measure how spike frequency changes with injected current, including rheobase, FI
+  slope, maximum frequency and first-spike latency.
+- **Passive.** Measure resting membrane potential, input resistance, membrane
   time constant and voltage sag.
+- **QC.** Measure the mean, RMS and slope of the baseline voltage in each sweep.
 
-SanPy2 also checks each sweep's baseline noise and drift, and lists anything it could not
-measure and why.
+SanPy2 also lists an issue for anything it could not measure, and why.
 
 ## What it opens and saves
 
@@ -32,14 +33,16 @@ measure and why.
   save your recordings as a validated Dandiset on your computer, ready to upload with DANDI's tools.
 - **ABF.** Load Axon Binary Format files from pCLAMP.
 
-Label recordings with the animal, cell type, genotype, condition and more, then compare groups.
+Set the experimental metadata of each recording, such as its animal, cell type, genotype and
+condition, then compare groups.
 
-## View and share results
+## Use the GUI
 
-[SanPy2 Web](https://github.com/mapmanager/sanpy2-web) shows recordings, spikes and pooled plots
-in a browser. Open a collection from your computer, or share one from the web with a link.
+[SanPy2 Web](https://github.com/mapmanager/sanpy2-web) is a GUI for viewing recordings, spikes and
+pooled plots, and for analyzing recordings with SanPy2. Open a collection from your computer, or
+share one from the web with a link.
 
-- [Open the live site](https://mapmanager.github.io/sanpy2-web/)
+- [Open SanPy2 Web](https://mapmanager.github.io/sanpy2-web/)
 - [Explore 152 recordings](https://mapmanager.github.io/sanpy2-web/?collection=https://data.mapmanager.net/sanpy2-web/datasets/luo_et_al_2024-draft/)
   from Luo et al. 2024, published as [Dandiset 001261](https://dandiarchive.org/dandiset/001261)
 
@@ -92,14 +95,13 @@ for item in CollectionAnalyzer().analyze(recordings, output_dir="my-analysis"):
 
 ## Learn more
 
-- [Analysis guide](docs/analysis-guide.md) for spikes, f–I, passive properties and folders
-- [Example notebooks](examples/notebooks/README.md)
+- [Get started](docs/get-started.md), from installing SanPy2 to comparing recordings
+- [Example notebooks](examples/notebooks/README.md), including how to save
+  [NWB files](examples/notebooks/nwb_export.ipynb) and
+  [Dandisets](examples/notebooks/dandiset_export.ipynb)
 - [How each measurement is calculated](docs/native-analysis.md)
-- [Save NWB files](docs/development-workflows.md#export-a-standalone-nwb-recording) and
-  [Dandisets](docs/development-workflows.md#export-a-local-dandiset)
-- For developers: [workflows](docs/development-workflows.md), [design](docs/backend-design.md),
-  [file format](docs/native-zarr-layout.md), [schema reference](docs/schema-reference.md)
-  and [changes](CHANGELOG.md)
+- [Read a saved collection](docs/native-zarr-layout.md) from other software
+- [Changes](CHANGELOG.md) in each version
 
 ## Citation and license
 

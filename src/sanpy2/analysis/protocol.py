@@ -12,8 +12,8 @@ def assign_epoch_role(
 ) -> Recording:
     """Set the role of an epoch yourself, on every sweep.
 
-    Use this when SanPy2 could not identify a pulse, or chose the wrong role.
-    Find the times with Recording.epoch_table().
+    Use this when SanPy2 could not identify an epoch, or chose the wrong role. Find the
+    times with Recording.epoch_table().
 
     ```python
     recording = assign_epoch_role(recording, EpochRole.STIM, start_s=0.1, stop_s=0.6)

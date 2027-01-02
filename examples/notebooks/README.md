@@ -8,17 +8,17 @@ from [Dandiset 001261](https://dandiarchive.org/dandiset/001261). Change the pat
 | [Native versus IPFX](comparison/native_vs_ipfx.ipynb) | Compare threshold, peak and post-spike markers on a common clock and inspect the original IPFX DataFrame. |
 | [Native detection](native_analysis/native_detection.ipynb) | Zoom across stacked sweeps and inspect Vm and dV/dt together. |
 | [Explore pooled measurements](pooled_analysis.ipynb) | Group recordings and inspect individual failures and passive measurements. |
-| [Work with a folder](batch_analysis.ipynb) | Save without detection, annotate, inspect a runtime report and reopen a batch. |
+| [Work with a folder](batch_analysis.ipynb) | Save a collection before analysis, analyze it, and open the SavedCollection. |
 | [Export a local Dandiset](dandiset_export.ipynb) | Organize, validate and reopen three NWB recordings without uploading. |
-| [Export to NWB](nwb_export.ipynb) | Inspect calibration, edit metadata and verify every sweep after export. |
+| [Export to NWB](nwb_export.ipynb) | Inspect calibration, edit experimental metadata and verify every sweep after export. |
 | [Plot a current-clamp analysis](plotting.ipynb) | Run both plotting backends on synthetic sweeps without downloading data. |
-| [Browse a saved collection](browse_native_collection.ipynb) | Inspect a native batch, select and plot a recording, then edit a temporary copy and refresh the summary. |
+| [Browse a saved collection](browse_native_collection.ipynb) | Open a SavedCollection, plot a recording, then edit its experimental metadata in a temporary copy. |
 | [Browse a collection](browse_collection.ipynb) | Browse a local ABF/NWB folder or a local or remote Dandiset. Select a recording to open it in the sweep viewer. |
 | [Browse sweeps](browse_sweeps.ipynb) | Step through a single ABF or NWB recording and inspect voltage, stimulus, and epoch boundaries. |
 | [Detect spikes](detect_spikes.ipynb) | Open an ABF or NWB recording the same way, detect spikes and inspect their features. |
-| [Passive analysis](native_analysis/passive_analysis.ipynb) | Inspect seal tests and subthreshold stimulus responses, including sag and tau fits. |
-| [Sweep QC](native_analysis/qc_analysis.ipynb) | Inspect pre- and post-stimulus voltage windows, noise and drift. |
-| [FI analysis](native_analysis/fi_analysis.ipynb) | Review firing rates, adaptation and the fitted FI curve. |
+| [Passive analysis](native_analysis/passive_analysis.ipynb) | Inspect `seal_test` and `stim` epochs, including sag and tau fits. |
+| [Sweep QC](native_analysis/qc_analysis.ipynb) | Inspect the mean, RMS and slope of the pre and post windows. |
+| [FI analysis](native_analysis/fi_analysis.ipynb) | Review spike frequencies, frequency ratios and the fitted FI curve. |
 
 ## Set up Jupyter
 

@@ -37,10 +37,10 @@ class StepProvenance(Model):
 
 
 class AnalysisProvenance(Model):
-    """Link a recording source to the execution history of a single snapshot.
+    """Link a recording source to the execution history of a single AnalysisRun.
 
     Each enabled step in AnalysisSettings has a matching StepProvenance.
-    A missing stamp means the step is absent from this snapshot. A stamp
+    A missing stamp means the step is absent from this AnalysisRun. A stamp
     records execution even when measurements failed on individual sweeps.
     """
 
@@ -54,7 +54,7 @@ class AnalysisProvenance(Model):
 
 
 class RecordedSpike(SpikeResult):
-    """Attach a detected SpikeResult to its sweep-local onset epoch.
+    """Attach a detected SpikeResult to its epoch.
 
     The threshold time determines membership even if the peak falls in a
     later epoch. FI and stimulus passive analysis use this assignment.
@@ -122,9 +122,9 @@ class FileResult(Model):
 
 
 class RunMetadata(Model):
-    """Identify a snapshot and describe how its measurements were produced.
+    """Identify an AnalysisRun and describe how its measurements were produced.
 
-    The recording ID links snapshots from the same recording. Each rerun
+    The recording ID links AnalysisRuns from the same recording. Each rerun
     gets a fresh run ID. Settings describe the retained requests and
     provenance identifies the source and execution of each step.
     """
@@ -146,19 +146,20 @@ class AnalysisRun(RunMetadata):
     ```
 
     Attributes:
-        settings: The settings that were used, as
-            [AnalysisSettings][sanpy2.native_analysis.settings.AnalysisSettings].
-        provenance: When each measurement was made and with which version of
-            SanPy2.
-        sweeps: The results of each sweep.
-        fi: The f-I fit, or None if it was not requested.
-        file: The number of spikes, and the number of sweeps that were analyzed,
-            failed or left out.
-        run_id: Identifier of these results.
+        settings: The
+            [AnalysisSettings][sanpy2.native_analysis.settings.AnalysisSettings] that
+            were used, including the detection parameters.
+        provenance: When each analysis step ran and with which version of SanPy2, as
+            AnalysisProvenance.
+        sweeps: One SweepResult for each sweep.
+        fi: The FiResult, or None if the FI analysis was not run.
+        file: The FileResult, which counts spikes and the sweeps that succeeded, failed
+            or were excluded.
+        run_id: Identifier of this AnalysisRun.
         recording_id: Identifier of the recording.
 
     Note:
-        Results never change. Analyzing again gives a new AnalysisRun.
+        An AnalysisRun never changes. Analyzing again gives a new one.
     """
 
     issues: tuple[AnalysisIssue, ...] = ()
@@ -241,7 +242,7 @@ class AnalysisRun(RunMetadata):
             sweep_id: ID of the sweep, as in the sweep_id column of the tables.
 
         Returns:
-            The results of the sweep.
+            The SweepResult.
 
         Raises:
             KeyError: The recording has no such sweep.

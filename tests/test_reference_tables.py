@@ -20,16 +20,17 @@ def _page(name: str) -> str:
     return insert_tables((ROOT / "docs" / name).read_text(encoding="utf-8"))
 
 
-def test_settings_page() -> None:
-    """Explain every kind of setting, and list each default once."""
-    page = _page("settings.md")
+def test_detection_parameters_page() -> None:
+    """Explain every class of parameters, and list each default once."""
+    page = _page("detection-parameters.md")
     assert DetectionParameters.__doc__.splitlines()[0] in page
     default = DetectionParameters().dvdt_threshold
-    assert f"| `dvdt_threshold` | {default} | mV/ms | Positive derivative crossing defining onset. |" in page
+    assert f"| `dvdt_threshold` | {default} | mV/ms | Positive derivative crossing defining threshold. |" in page
     assert "| `role` | Required |" in page
-    assert "| `detection` | Default settings |" in page and "| `qc` | None |" in page
+    fields = insert_tables("<!-- generated: fields sanpy2.native_analysis.settings.AnalysisSettings -->")
+    assert "| DetectionParameters() |" in fields and all(f"| `{name}` |" in fields for name in AnalysisSettings.model_fields)
     assert page.count("| `lowpass_hz` |") == 1
-    for name in ("min_fit_levels", "pre_window_ms", "tau_start_ms", *AnalysisSettings.model_fields):
+    for name in ("min_fit_levels", "pre_window_ms", "tau_start_ms"):
         assert f"| `{name}` |" in page
 
 
@@ -46,7 +47,7 @@ def test_schema_page() -> None:
     for name in ("AnalysisRun", "AnalysisIssue", "DetectionParameters", "Epoch", "SpikeRow", "FiRow", "CollectionIndex"):
         assert page.count(f"### {name}\n") == 1
     assert "### _" not in page
-    assert "| dvdt_threshold | 10 | mV/ms | Positive derivative crossing defining onset. | `float` | Detection |" in page
+    assert "| dvdt_threshold | 10 | mV/ms | Positive derivative crossing defining threshold. | `float` | Detection |" in page
     assert "| sag_mv | null | mV | Steady minus minimum voltage. | `float` or `None` | Passive | Sag |" in page
     assert "| run_id | Generated at runtime |" in page
 

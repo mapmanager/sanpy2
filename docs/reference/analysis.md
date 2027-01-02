@@ -5,12 +5,12 @@ see [CollectionAnalyzer](collections.md#sanpy2.analysis.batch.CollectionAnalyzer
 
 | To | Use |
 | --- | --- |
-| Make every measurement once | [analyze](#sanpy2.native_analysis.analyzer.analyze) |
-| Choose which measurements to make | [AnalysisSettings](#sanpy2.native_analysis.settings.AnalysisSettings) |
+| Run every analysis step once | [analyze](#sanpy2.native_analysis.analyzer.analyze) |
+| Choose which analysis steps to run | [AnalysisSettings](#sanpy2.native_analysis.settings.AnalysisSettings) |
 | Get the results | [AnalysisRun](#sanpy2.native_analysis.run.AnalysisRun) and [AnalysisTables](#sanpy2.native_analysis.tables.AnalysisTables) |
-| Try different settings, one step at a time | [AnalysisSession](#sanpy2.native_analysis.analyzer.AnalysisSession) |
+| Run one analysis step at a time | [AnalysisSession](#sanpy2.native_analysis.analyzer.AnalysisSession) |
 
-[Settings](../settings.md) lists what you can change for each measurement, and
+[Detection parameters](../detection-parameters.md) lists what you can change for each analysis step, and
 [How each is calculated](../native-analysis.md) defines the results.
 
 ::: sanpy2.native_analysis.analyzer.analyze

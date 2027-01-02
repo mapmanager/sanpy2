@@ -18,7 +18,7 @@ Start Python from this folder with `uv run python`, or open a notebook with
 
 ## Analyze one recording
 
-Open a recording and run every measurement. To use your own, replace the path with
+Open a recording and run every analysis step. To use your own, replace the path with
 an ABF or NWB file.
 
 ```python
@@ -49,12 +49,12 @@ These are the tables you will use most:
 
 | Table | One row for each | Use it for |
 | --- | --- | --- |
-| `spikes` | Spike | Threshold, height, width and other spike features |
-| `fi_steps` | Current step | Firing rate and adaptation |
-| `fi` | Recording | Rheobase and f–I slope |
-| `passive` | Seal-test or current pulse | Input resistance, time constant and sag |
-| `qc` | Sweep | Baseline noise and drift |
-| `issues` | Problem | Anything that could not be measured, and why |
+| `spikes` | Spike | Threshold, height, half-width and other spike features |
+| `fi_steps` | `stim` [epoch](epochs.md) | Spike frequency at each current |
+| `fi` | Recording | Observed rheobase and FI slope |
+| `passive` | `seal_test` epoch, or `stim` epoch without spikes | Input resistance, tau and sag |
+| `qc` | Sweep | Mean, RMS and slope of the baseline voltage |
+| `issues` | Issue | Anything that could not be measured, and why |
 
 ## Check the result
 
@@ -66,12 +66,12 @@ from sanpy2.native_analysis.plotting.plotly import plot_run
 plot_run(recording, run, sweep_id=17).show()
 ```
 
-If spikes are missing or noise was counted, [change the settings](settings.md) and run
+If spikes are missing or noise was counted, [change the detection parameters](detection-parameters.md) and run
 the analysis again.
 
 ## Analyze a folder
 
-Set the `condition` of the recordings you want to compare, then analyze and save them
+Set the experimental metadata, here the `condition`, of the recordings you want to compare, then analyze and save them
 all. The results go in a new folder, `my-analysis`, and your original files are not
 changed.
 
@@ -105,7 +105,7 @@ the full list.
 ## Compare recordings
 
 Open the saved results whenever you need them. Every row includes the filename and
-the metadata you set, so you can group by `condition`:
+the experimental metadata you set, so you can group by `condition`:
 
 ```python
 from sanpy2.collection import SavedCollection
@@ -115,7 +115,7 @@ spikes = saved.get_pooled_tables().spikes
 print(spikes.groupby("condition").threshold_mv.mean())
 ```
 
-To explore the same results without code, open
+To explore the same results in a GUI, open
 [SanPy2 Web](https://mapmanager.github.io/sanpy2-web/), choose **Open Local** and select
 the `my-analysis` folder.
 

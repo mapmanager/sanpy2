@@ -7,8 +7,8 @@ package for analyzing whole-cell current-clamp recordings. It was tested on reco
 heart and brain cells, and its published paper describes how it works.
 
 SanPy2 is a new Python package with the same purpose. It adds loading and saving NWB files and
-Dandisets, analysis of whole collections, and sharing results in a browser with
-[SanPy2 Web](https://github.com/mapmanager/sanpy2-web).
+Dandisets, analysis of whole collections, and sharing results in
+[SanPy2 Web](https://github.com/mapmanager/sanpy2-web), a GUI that runs in a browser.
 
 ## The SanPy paper
 

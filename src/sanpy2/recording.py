@@ -95,7 +95,7 @@ class SourceProvenance(Model, title="Source provenance"):
 
 
 class AcquisitionMetadata(Model, title="Acquisition metadata"):
-    """The date, equipment and similar details of a recording.
+    """Describe how a recording was acquired, such as its session_start_time, lab and device.
 
     SanPy2 fills in the fields the file reports and includes them when you export
     to NWB. Change them with Recording.update_acquisition(). Animal, cell and
@@ -193,7 +193,7 @@ class NwbCurrentCalibration(Model):
 
 
 class LoaderIssue(Model):
-    """Explain why a sweep was left out of the analysis when it was loaded.
+    """Explain why a sweep was excluded from analysis when it was loaded.
 
     The sweep can still be viewed. It has no measurements, and its spike count
     is missing rather than zero.
@@ -273,10 +273,11 @@ class Sweep:
         voltage: The recorded voltage, as a Trace in mV.
         current: The command current, as a Trace in pA, or None if the file does
             not include it.
-        epochs: The parts of the sweep, as an EpochTable.
-        loader_issue: Why the sweep is left out of the analysis, or None. This
-            happens when an NWB file holds an incomplete voltage response.
-        acquisition: The time and amplifier settings reported for the sweep.
+        epochs: The epochs of the sweep, as an EpochTable.
+        loader_issue: A LoaderIssue if the sweep is excluded from analysis, or None.
+            This happens when an NWB file holds an incomplete voltage response.
+        acquisition: SweepAcquisition metadata, such as the sampling rate and bridge
+            balance.
     """
 
     sweep_id: int
@@ -392,8 +393,8 @@ class SavedRecordingRow(_RecordingSummary):
     """Describe one recording in a saved collection.
 
     These are the rows of the collection table that a viewer lists first.
-    Each row holds the recording's labels and a summary of its selected
-    analysis, if it has one. The discovery path leads to the saved recording.
+    Each row holds the recording's ExperimentalMetadata and a summary of its selected
+    AnalysisRun, if it has one. The discovery path leads to the saved recording.
     """
 
     recording_id: str = field_info("Unique recording in this collection.", "Source",
@@ -472,11 +473,12 @@ class Recording:
 
     Attributes:
         sweeps: The sweeps, in the order they were recorded.
-        metadata: The animal, cell, condition and similar fields, as
+        metadata: Experimental metadata, as
             [ExperimentalMetadata][sanpy2.recording.ExperimentalMetadata].
-        acquisition: The date, equipment and similar details, as
+        acquisition: Acquisition metadata, as
             [AcquisitionMetadata][sanpy2.recording.AcquisitionMetadata].
-        source: The original file, and when SanPy2 opened it.
+        source: SourceProvenance, which gives the original file and when SanPy2 opened
+            it.
         recording_id: Identifier that SanPy2 creates when it opens the file.
 
     Note:
@@ -520,7 +522,7 @@ class Recording:
         return f"{row.source} ({row.sweep_count} sweeps{electrode})"
 
     def update_acquisition(self, **changes: object) -> "Recording":
-        """Set the recording's date, equipment or similar details.
+        """Set acquisition metadata, such as the session_start_time or lab.
 
         ```python
         recording = recording.update_acquisition(lab="Example lab")

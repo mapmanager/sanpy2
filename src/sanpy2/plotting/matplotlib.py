@@ -21,14 +21,14 @@ def plot_sweep(recording: Recording, sweep_id: int, run: AnalysisRun | None = No
     Args:
         recording: Recording to plot.
         sweep_id: ID of the sweep to plot.
-        run: Results of analyzing the recording. With them, the plot marks the
-            threshold, peak and trough of each spike.
+        run: AnalysisRun of the recording. With it, the plot marks the threshold, peak
+            and trough of each spike.
 
     Returns:
         The figure, as a Matplotlib figure.
 
     Raises:
-        ValueError: The recording has no such sweep, or the results belong to
+        ValueError: The recording has no such sweep, or the AnalysisRun belongs to
             another recording.
     """
     sweep = _data.select(recording, sweep_id, run)

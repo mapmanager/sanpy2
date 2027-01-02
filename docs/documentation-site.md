@@ -45,7 +45,7 @@ uv run --locked --extra gui --extra ipfx --group docs mkdocs build --strict
 
 ## Show tables from the source code
 
-The [settings](settings.md), [issue codes](native-issues.md) and
+The [detection parameters](detection-parameters.md), [issue codes](native-issues.md) and
 [schema reference](schema-reference.md) show class docstrings and tables that are
 written during the build. To change one, edit the class in `src/`, then restart
 `mkdocs serve`. To add one, put a marker on its own line, as described in

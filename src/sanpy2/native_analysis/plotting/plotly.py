@@ -121,7 +121,8 @@ def plot_run(recording: Recording, run: AnalysisRun, sweep_id: int | None = None
 
     Args:
         recording: Recording that was analyzed.
-        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun].
+        run: Analysis to plot, as an
+            [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun].
         sweep_id: ID of the sweep to plot. The default plots every sweep.
         time_range_s: Start and end of the part to plot, in seconds. The default
             plots the whole sweep.
@@ -150,7 +151,7 @@ def plot_run(recording: Recording, run: AnalysisRun, sweep_id: int | None = None
     Raises:
         KeyError: The recording has no such sweep.
         ValueError: Spikes were not detected, detection failed on the sweep, the
-            results belong to another recording, or a feature or time range is
+            AnalysisRun belongs to another recording, or a feature or time range is
             invalid.
     """
     return _plot_run(recording, run, sweep_id, time_range_s, features, offset_mv,
@@ -163,14 +164,14 @@ def plot_passive(recording: Recording, run: AnalysisRun, sweep_id: int,
 
     Args:
         recording: Recording that was analyzed.
-        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. A pulse that was not measured
-            is plotted without markings.
+        run: Analysis to plot, as an
+            [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. An epoch without a
+            PassiveResult is plotted without markings.
         sweep_id: ID of the sweep to plot.
-        role: Which pulse to plot. Choose one:
+        role: Role of the epoch to plot. Choose one:
 
-            - `"seal_test"` (default): the small test pulse.
-            - `"stim"`: the main current step. It is measured only when it causes
-              no spikes.
+            - `"seal_test"` (default): the seal test epoch.
+            - `"stim"`: the stimulus epoch. It is measured only when it has no spikes.
         residuals: Whether to add a plot of the difference between the voltage
             and the fitted curve. The default is False.
 
@@ -179,8 +180,8 @@ def plot_passive(recording: Recording, run: AnalysisRun, sweep_id: int,
 
     Raises:
         KeyError: The recording has no such sweep.
-        ValueError: The sweep has no such pulse or has several, or the results
-            belong to another recording.
+        ValueError: The sweep has no epoch with this role or has several, or the
+            AnalysisRun belongs to another recording.
     """
     lines = list(passive_series(recording, run, sweep_id, role, residuals=residuals))
     has_fit_error = any(line.row == 3 for line in lines)
@@ -203,12 +204,12 @@ def plot_passive(recording: Recording, run: AnalysisRun, sweep_id: int,
 
 
 def plot_qc(recording: Recording, run: AnalysisRun, sweep_id: int, *, view: View = "full") -> go.Figure:
-    """Plot where the baseline of a sweep was measured, with its mean and drift.
+    """Plot the QC windows of one sweep, with the mean and slope of each.
 
     Args:
         recording: Recording that was analyzed.
-        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. They must include the baseline
-            checks (qc).
+        run: Analysis to plot, as an
+            [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. It must include QC.
         sweep_id: ID of the sweep to plot.
         view: Which part of the sweep to plot. Choose one:
 
@@ -221,8 +222,8 @@ def plot_qc(recording: Recording, run: AnalysisRun, sweep_id: int, *, view: View
 
     Raises:
         KeyError: The recording has no such sweep.
-        ValueError: The sweep has no baseline checks, or not for this part, or
-            the results belong to another recording.
+        ValueError: The sweep has no QcResult, or no window for this view, or the
+            AnalysisRun belongs to another recording.
     """
     sweep, windows = qc_data(recording, run, sweep_id, view)
     rows = 1 if sweep.current is None else 2
@@ -248,11 +249,12 @@ def plot_qc(recording: Recording, run: AnalysisRun, sweep_id: int, *, view: View
 
 
 def plot_fi(run: AnalysisRun, *, sweep_id: int | None = None, show_intercept: bool = False) -> go.Figure:
-    """Plot firing rate against current, with the fitted line.
+    """Plot the FI curve, spike frequency against stimulus current, with the fitted line.
 
     Args:
-        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. They must include the f-I
-            measurements.
+        run: Analysis to plot, as an
+            [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. It must include the
+            FI analysis.
         sweep_id: ID of a sweep to highlight. The default highlights none.
         show_intercept: Whether to extend the line down to a firing rate of
             zero. The default is False.
@@ -262,7 +264,7 @@ def plot_fi(run: AnalysisRun, *, sweep_id: int | None = None, show_intercept: bo
 
     Raises:
         KeyError: The recording has no such sweep.
-        ValueError: The results do not include the f-I measurements.
+        ValueError: The AnalysisRun does not include the FI analysis.
     """
     fig = go.Figure()
     for line in curve_series(run, sweep_id, show_intercept):
@@ -277,15 +279,16 @@ def plot_fi(run: AnalysisRun, *, sweep_id: int | None = None, show_intercept: bo
 
 
 def plot_fi_step(recording: Recording, run: AnalysisRun, sweep_id: int) -> go.Figure:
-    """Plot the firing during one current step.
+    """Plot the spikes during the stim epoch of one sweep.
 
     The plot shows the voltage, the current and the firing rate between
     neighboring spikes.
 
     Args:
         recording: Recording that was analyzed.
-        run: Results to show, as an [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. They must include the f-I
-            measurements.
+        run: Analysis to plot, as an
+            [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun]. It must include the
+            FI analysis.
         sweep_id: ID of the sweep to plot.
 
     Returns:
@@ -293,8 +296,8 @@ def plot_fi_step(recording: Recording, run: AnalysisRun, sweep_id: int) -> go.Fi
 
     Raises:
         KeyError: The recording has no such sweep.
-        ValueError: The sweep has no measured current step, or the results belong
-            to another recording.
+        ValueError: The sweep has no FiStepResult, or the AnalysisRun belongs to another
+            recording.
     """
     labels = ("Vm (mV)", "Current (pA)", "Instantaneous (Hz)")
     fig = make_subplots(rows=3, cols=1, shared_xaxes=True, row_heights=[3, 1, 2], vertical_spacing=.055)

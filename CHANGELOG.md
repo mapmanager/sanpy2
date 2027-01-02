@@ -31,6 +31,14 @@ files do not open, and `reset_column_defaults()` does not convert them.
   tables once. Use it to analyze a saved collection again without saving the
   recordings again.
 
+- Add an Epochs page that explains epoch roles with an example recording.
+- Name things in the documentation as the code does, such as detection parameters,
+  experimental metadata, epochs, FI and QC. Rename the Settings page to Detection
+  parameters.
+- Rewrite How each measurement is calculated and the guide to reading a saved collection
+  from other software. Remove the Analysis guide, which Get started replaces, and keep
+  the maintainer notes in the repository instead of on the site.
+
 - Explain the purpose of each setting, issue code and data model in its docstring,
   which the documentation now shows above each table. The site builds these tables
   from the source code. Remove presets.write_preset_table and the

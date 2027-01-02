@@ -37,17 +37,17 @@ def _crossing(t: _Array, mv: _Array, anchor: int, bound: int, level: float,
 
 def _event_boundary(stop: int, size: int) -> tuple[Boundary, str]:
     """Return the event limit and its human-readable description."""
-    return ("next_onset", "next onset") if stop < size else ("sweep_end", "end of sweep")
+    return ("next_onset", "next threshold") if stop < size else ("sweep_end", "end of sweep")
 
 
 def _window(t: _Array, peak: int, stop: int, params: DetectionParameters,
             setting: str) -> tuple[int, Boundary, str]:
-    """Include the peak-relative time limit and exclude the next onset.
+    """Include the peak-relative time limit and exclude the next threshold.
 
     Args:
         t: Sweep times in seconds.
         peak: Peak sample, where the window starts.
-        stop: Exclusive next onset or array length.
+        stop: Exclusive next threshold or array length.
         params: Effective settings for the sweep.
         setting: Name of the setting that holds the window length in milliseconds.
 
@@ -92,7 +92,7 @@ def _measure_trough(t: _Array, mv: _Array, onset: int, peak: int, stop: int,
         mv: Analysis voltage in mV.
         onset: Threshold sample for signed amplitude.
         peak: Peak sample, excluded from the minimum search.
-        stop: Exclusive next onset or array length.
+        stop: Exclusive next threshold or array length.
         params: Independent trough and fast AHP search limits.
         issues: Diagnostics appended without rejecting measured values.
 
@@ -123,7 +123,7 @@ def _measure_fast_ahp(t: _Array, mv: _Array, onset: int, peak: int, stop: int,
         mv: Analysis voltage in mV.
         onset: Sample defining the reference voltage.
         peak: Sample defining the origin of both windows.
-        stop: Exclusive next onset or array length.
+        stop: Exclusive next threshold or array length.
         params: Peak-relative search and recovery limits in milliseconds.
         issues: Append diagnostics for this spike here.
 
@@ -137,7 +137,7 @@ def _measure_fast_ahp(t: _Array, mv: _Array, onset: int, peak: int, stop: int,
     if minimum is None:
         code, reason = IssueCode.EMPTY_MEASUREMENT_WINDOW, "No samples after the peak"
     elif mv[minimum] >= mv[onset]:
-        code, reason = IssueCode.MISSING_FAST_AHP, "Voltage did not fall below onset"
+        code, reason = IssueCode.MISSING_FAST_AHP, "Voltage did not fall below threshold"
     elif not np.any(mv[minimum + 1:end] > mv[minimum]):
         code, reason = IssueCode.UNCONFIRMED_FAST_AHP, "Minimum reached the last sample without a subsequent rise"
     if reason:
@@ -181,7 +181,7 @@ def _measure(t: _Array, mv: _Array, dvdt: _Array, spike_id: int,
         onset: Threshold sample.
         peak: Voltage peak sample.
         upstroke: Maximum rising derivative sample.
-        stop: Exclusive next onset or array length.
+        stop: Exclusive next threshold or array length.
         params: Effective settings for the sweep.
         changes: Ordered command transition times in sweep-relative seconds.
 

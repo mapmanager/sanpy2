@@ -103,7 +103,7 @@ def _publish_recording(path: Path, root: zarr.Group) -> None:
 
 
 class NativeStore:
-    """Save one recording and its analysis, and open them again.
+    """Save one Recording and its AnalysisRuns, and open them again.
 
     ```python
     store = NativeStore("my-recording.zarr")
@@ -342,24 +342,24 @@ class NativeStore:
         )
 
     def run_ids(self) -> tuple[str, ...]:
-        """List the IDs of the saved analyses, oldest first.
+        """List the run_id of every saved AnalysisRun, oldest first.
 
         Returns:
-            One ID for each analysis. It is empty if there are none.
+            One run_id for each AnalysisRun. It is empty if there are none.
         """
         return tuple(self._root().attrs["run_ids"])
 
     def append_run(self, run: AnalysisRun) -> None:
-        """Save an analysis of the recording.
+        """Save an AnalysisRun of the recording.
 
-        Earlier analyses are kept, so you can save several and compare them.
+        Earlier AnalysisRuns are kept, so you can save several and compare them.
 
         Args:
-            run: Analysis to save.
+            run: AnalysisRun to save.
 
         Raises:
-            FileExistsError: This analysis is already saved.
-            ValueError: The analysis belongs to another recording.
+            FileExistsError: This AnalysisRun is already saved.
+            ValueError: The AnalysisRun belongs to another recording.
         """
         if not isinstance(run, AnalysisRun):
             raise TypeError("Expected a native AnalysisRun")
@@ -403,7 +403,7 @@ class NativeStore:
                 raise
 
     def clear_analysis(self) -> None:
-        """Permanently delete every saved analysis of the recording.
+        """Permanently delete every saved AnalysisRun of the recording.
 
         The recording and its metadata are kept.
         """
@@ -415,16 +415,17 @@ class NativeStore:
                 shutil.rmtree(path)
 
     def read_run(self, run_id: str) -> AnalysisRun:
-        """Read one saved analysis.
+        """Read one saved AnalysisRun.
 
         Args:
-            run_id: Analysis to read, from run_ids().
+            run_id: The run_id of the AnalysisRun, from run_ids().
 
         Returns:
-            The analysis, including the settings it used.
+            The AnalysisRun. Its settings field holds the AnalysisSettings that were
+            used.
 
         Raises:
-            KeyError: There is no such analysis.
+            KeyError: There is no such AnalysisRun.
             ValueError: The results are damaged or were made by an incompatible
                 version of SanPy2.
         """

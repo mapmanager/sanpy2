@@ -7,6 +7,7 @@ They also write the tables that come from the source code, and mark every page
 with the version it was built from.
 """
 
+from collections.abc import Container
 from datetime import datetime
 from importlib.metadata import version
 import os
@@ -39,7 +40,7 @@ UNUSED_SCRIPTS = re.compile(
     r'|<script src="https://cdnjs\.cloudflare\.com/ajax/libs/mathjax/[^"]*"></script>', re.DOTALL)
 
 
-def site_link(target: str, source: Path, page: str, repo_url: str) -> str:
+def site_link(target: str, source: Path, page: str, repo_url: str, pages: Container[str]) -> str:
     """Return the address of a repository file as seen from a site page.
 
     Args:
@@ -47,6 +48,7 @@ def site_link(target: str, source: Path, page: str, repo_url: str) -> str:
         source: Repository file containing the link.
         page: Path of its page among the site sources.
         repo_url: Repository address without a trailing slash.
+        pages: Paths of the files on the site, among the site sources.
 
     Returns:
         A link relative to the page, a GitHub address for a file without a
@@ -57,9 +59,9 @@ def site_link(target: str, source: Path, page: str, repo_url: str) -> str:
         return target
     name = path.relative_to(ROOT).as_posix()
     for folder, mount in {"docs/": "", "examples/notebooks/": f"{NOTEBOOKS}/"}.items():
-        if name.startswith(folder):
-            return PurePosixPath(os.path.relpath(mount + name.removeprefix(folder),
-                                                 PurePosixPath(page).parent)).as_posix()
+        published = mount + name.removeprefix(folder)
+        if name.startswith(folder) and published in pages:
+            return PurePosixPath(os.path.relpath(published, PurePosixPath(page).parent)).as_posix()
     return f"{repo_url}/blob/main/{name}"
 
 
@@ -101,14 +103,15 @@ def on_files(files: Files, config: MkDocsConfig) -> Files:
     return files
 
 
-def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, **_: object) -> str:
+def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, files: Files) -> str:
     """Insert generated tables, repair links, and drop the home page's link to itself."""
     if page.file.src_uri == "index.md":
         markdown = SELF_LINK.sub("", markdown)
     markdown = insert_tables(markdown)
     source = Path(page.file.abs_src_path)
     repo_url = config.repo_url.rstrip("/")
-    return LINK.sub(lambda match: "](" + site_link(match[1], source, page.file.src_uri, repo_url)
+    pages = {file.src_uri for file in files if file.inclusion.is_included()}
+    return LINK.sub(lambda match: "](" + site_link(match[1], source, page.file.src_uri, repo_url, pages)
                     + (match[2] or "") + ")", markdown)
 
 

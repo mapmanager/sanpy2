@@ -2,10 +2,10 @@
 
 SanPy2 describes its data with Pydantic models. This page lists every public field,
 with its type, default and units. Use it to look up a column in a result table, or to
-read a saved collection from other software. For the settings you are most likely to
-change, see [Settings](settings.md).
+read a saved collection from other software. For spike detection, see
+[Detection parameters](detection-parameters.md).
 
-Axis label, category and visible by default are hints for viewers. They never change
+The Axis label, Category and Visible by default columns are hints for viewers. They never change
 a measurement or what is saved.
 
 ## Result tables
@@ -14,9 +14,9 @@ The tables returned by `run.to_tables()` and saved with each recording.
 
 <!-- generated: schema sanpy2.native_analysis.tables -->
 
-## Settings
+## DetectionParameters and AnalysisSettings
 
-The choices that control an analysis.
+The values that control each analysis step.
 
 <!-- generated: schema sanpy2.native_analysis.settings -->
 
@@ -24,9 +24,9 @@ The choices that control an analysis.
 
 <!-- generated: schema sanpy2.native_analysis.filtering -->
 
-## Results in Python
+## AnalysisRun
 
-The objects inside an analysis run, before they become tables.
+The objects inside an AnalysisRun, before they become tables.
 
 <!-- generated: schema sanpy2.native_analysis.run -->
 
@@ -56,6 +56,6 @@ The files that let a viewer find everything in a saved collection.
 
 ## Dandiset export
 
-The details needed to create a Dandiset.
+The metadata needed to create a Dandiset.
 
 <!-- generated: schema sanpy2.exporters.dandiset -->

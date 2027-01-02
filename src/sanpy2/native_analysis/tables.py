@@ -24,24 +24,23 @@ from sanpy2.tables import model_frame
 
 @dataclass(frozen=True)
 class AnalysisTables:
-    """The results of one recording, as pandas tables.
+    """The results in an AnalysisRun, as pandas tables.
 
-    A measurement you did not request gives an empty table. Combine tables with
-    the sweep_id column.
+    An analysis step that was not run gives an empty table. Combine tables with the
+    sweep_id column.
 
     Attributes:
         spikes: One row for each spike, with its threshold, height, width and
             other features.
-        fi_steps: One row for each current step, with its firing rate and
-            adaptation.
-        fi: One row for the recording, with the rheobase and f-I slope.
-        passive: One row for each seal test and each stimulus without spikes,
-            with input resistance, time constant and sag.
-        qc: One row for each sweep, with the noise and drift of its baseline.
-        sweeps: One row for each sweep, with its number of spikes and whether
-            detection worked.
-        file: One row for the recording, with its total number of spikes.
-        issues: One row for each thing that could not be measured, and why.
+        fi_steps: One row for each stim epoch, with its spike frequency.
+        fi: One row for the recording, with the observed rheobase and FI slope.
+        passive: One row for each seal_test epoch, and each stim epoch without spikes,
+            with input resistance, tau and sag.
+        qc: One row for each sweep, with the baseline mean, RMS and slope.
+        sweeps: One row for each sweep, with its spike_count and detection_status.
+        file: One row for the recording, with its total spike_count.
+        issues: One row for each AnalysisIssue, which says what could not be measured
+            and why.
     """
 
     file: pd.DataFrame
@@ -87,7 +86,7 @@ class SweepRow(_Identity):
 
 
 class IssueRow(_Identity, AnalysisIssue):
-    """List every problem found in a run, one row per problem.
+    """List every AnalysisIssue in an AnalysisRun, one row per issue.
 
     The columns are the fields of AnalysisIssue, plus the result it belongs to.
     The owner says what kind of result that is, such as a spike or a sweep, and
@@ -96,7 +95,7 @@ class IssueRow(_Identity, AnalysisIssue):
 
     owner: Literal["run", "sweep", "spike", "passive", "qc", "fi", "fi_step"] = info("Object reporting this issue.", "Identity")
     sweep_id: int | None = info("Source sweep, null for run issues.", "Identity")
-    epoch_id: int | None = info("Pulse or spike onset epoch.", "Identity")
+    epoch_id: int | None = info("Epoch that was measured, or that contains the spike threshold.", "Identity")
     spike_id: int | None = info("Event within the sweep, null for sweep issues.", "Identity")
     issue_id: int = info("Zero-based issue index within the owner.", "Identity")
 
@@ -108,15 +107,15 @@ def _measurement_row(name: str, model: type[Model], purpose: str, *, per_sweep: 
     fields.update({key: (field.annotation, field) for key, field in model.model_fields.items() if key != "issues"})
     scope = "recording, run and sweep" if per_sweep else "recording and run"
     doc = (f"{purpose}\n\nThe columns are the fields of {model.__name__}, plus the {scope} they belong to.\n"
-           "Problems with a measurement are listed in the issues table.")
+           "Each AnalysisIssue is listed in the issues table.")
     return create_model(name, __base__=_Identity, __doc__=doc, **fields)
 
 
 SpikeRow = _measurement_row("SpikeRow", RecordedSpike, "List every detected spike, one row per spike.")
-PassiveRow = _measurement_row("PassiveRow", PassiveResult, "List the passive measurements, one row per seal-test or stimulus pulse.")
-QcRow = _measurement_row("QcRow", QcResult, "List the baseline checks, one row per sweep.")
-FiStepRow = _measurement_row("FiStepRow", FiStepResult, "List the firing during each current step, one row per sweep.")
-FiRow = _measurement_row("FiRow", FiResult, "Summarize firing versus current, one row per recording.", per_sweep=False)
+PassiveRow = _measurement_row("PassiveRow", PassiveResult, "List each PassiveResult, one row per seal_test or stim epoch.")
+QcRow = _measurement_row("QcRow", QcResult, "List each QcResult, one row per sweep.")
+FiStepRow = _measurement_row("FiStepRow", FiStepResult, "List each FiStepResult, one row per stim epoch.")
+FiRow = _measurement_row("FiRow", FiResult, "List each FiResult, one row per recording.", per_sweep=False)
 ROW_MODELS = {"fi": FiRow, "fi_steps": FiStepRow, "qc": QcRow,
               "file": FileRow, "sweeps": SweepRow, "spikes": SpikeRow, "passive": PassiveRow, "issues": IssueRow}
 

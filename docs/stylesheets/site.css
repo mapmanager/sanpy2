@@ -4,3 +4,8 @@
     background: #fff;
     border-radius: 4px;
 }
+
+/* Figures in docs/images have a white background. */
+.md-content img[src*="images/"] {
+    border-radius: 4px;
+}

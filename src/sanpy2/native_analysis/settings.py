@@ -18,31 +18,30 @@ def passive_slot(role: PassiveRole) -> str:
 
 
 class PassiveSettings(FilterSettings):
-    """Choose where to measure the passive response to a current step.
+    """Choose where to measure the passive response to a seal_test or stim epoch.
 
-    Each measured pulse gives the baseline and steady voltage, input
-    resistance, membrane time constant (tau) and sag. Change the windows when
-    they include a transient, or when the tau fit covers too much or too
-    little of the charging curve.
+    Each PassiveResult has the baseline and steady voltage, input resistance, membrane
+    time constant (tau) and sag. Change the windows when they include a transient, or
+    when the tau fit covers too much or too little of the charging curve.
 
-    The role selects the pulse. Use seal_test for the small test pulse, which
-    can be measured on its own. Use stim for the main current step, which
-    requires spike detection first and is measured only when it contains no
-    spikes. Give pulse_start_s when a sweep has several pulses with that role.
+    The role is the EpochRole of the epoch to measure. A seal_test epoch can be measured
+    on its own. A stim epoch requires spike detection first and is measured only when it
+    contains no spikes. Give pulse_start_s when a sweep has several epochs with that
+    role.
 
-    Pass these settings to AnalysisSession.analyze_passive(), or as seal_test
-    or stim_passive in AnalysisSettings. Each role keeps its own settings and
-    filter. Results for both roles appear in the passive table.
+    Pass PassiveSettings to AnalysisSession.analyze_passive(), or as seal_test or
+    stim_passive in AnalysisSettings. Each role has its own PassiveSettings, including
+    the filter. Results for both roles appear in the passive table.
     """
 
-    role: PassiveRole = info("Pulse role resolved on each sweep.", "Passive")
-    pulse_start_s: float | None = info("Optional pulse onset to disambiguate repeated roles.",
+    role: PassiveRole = info("EpochRole of the epoch to measure.", "Passive")
+    pulse_start_s: float | None = info("Start of the epoch to measure, when several epochs have this role.",
                                        "Passive", "s", default=None, ge=0)
     baseline_window_ms: float = info("Final part of the preceding baseline.", "Passive", "ms", default=20, gt=0)
-    steady_fraction: float = info("Final fraction of the pulse for the steady mean.", "Passive",
+    steady_fraction: float = info("Final fraction of the epoch for the steady mean.", "Passive",
                                   default=0.2, gt=0, le=1)
-    tau_start_ms: float = info("Start of the fit after pulse onset.", "Tau", "ms", default=1, ge=0)
-    tau_stop_ms: float = info("Exclusive fit limit after onset, bounded by pulse end.", "Tau", "ms",
+    tau_start_ms: float = info("Start of the fit after the epoch starts.", "Tau", "ms", default=1, ge=0)
+    tau_stop_ms: float = info("Exclusive end of the fit after the epoch starts, bounded by the epoch end.", "Tau", "ms",
                                default=80, gt=0)
 
     @property
@@ -59,7 +58,7 @@ class PassiveSettings(FilterSettings):
 
 
 class SealTestSettings(PassiveSettings):
-    """Choose where to measure the passive response to a seal-test pulse.
+    """Choose where to measure the passive response to a seal_test epoch.
 
     These are PassiveSettings with the role fixed to seal_test. Use them for
     a form or script that should never select the main stimulus.
@@ -72,20 +71,19 @@ class SealTestSettings(PassiveSettings):
 
 
 class QcSettings(Model):
-    """Choose the two baseline windows used to check a sweep's stability.
+    """Choose the pre and post windows used for QC.
 
-    SanPy2 measures the raw voltage before and after the stimulus, then
-    reports the noise and drift in each window and the change between them.
-    Change the windows when a baseline is short or includes a transient.
+    QC measures the mean, RMS, peak-to-peak and slope of the raw voltage in each window,
+    and the change from pre to post. Change the windows when a baseline is short or
+    includes a transient.
 
-    By default the windows end where the first and last baselines end.
-    Increasing an offset moves its window earlier. Without labeled baselines,
-    the windows start at the two edges of the sweep and an offset moves them
-    inward.
+    By default the windows end where the first and last baseline epochs end. Increasing
+    an offset moves its window earlier. Without baseline epochs, the windows start at
+    the two edges of the sweep and an offset moves them inward.
 
-    Pass these settings to AnalysisSession.analyze_qc(), or as qc in
-    AnalysisSettings. Spike detection is not required. Results appear in the
-    qc table. SanPy2 reports these values but never accepts or rejects a sweep.
+    Pass QcSettings to AnalysisSession.analyze_qc(), or as qc in AnalysisSettings. Spike
+    detection is not required. Results appear in the qc table. QC never accepts or
+    rejects a sweep.
     """
 
     pre_window_ms: float = info("Duration of the initial baseline sample.", "QC", "ms", default=100, gt=0)
@@ -96,23 +94,23 @@ class QcSettings(Model):
 
 
 class FiSettings(Model):
-    """Choose which currents to include in the firing versus current (f-I) fit.
+    """Choose which currents to include in the FI fit, of spike frequency against stimulus current.
 
-    SanPy2 counts the spikes during each current step, averages the rate at
-    each distinct current, then fits a straight line. Change the current range
-    when the fit should leave out part of the curve, such as the currents
-    where firing levels off.
+    SanPy2 counts the spikes during each stim epoch, averages the frequency at each
+    distinct current, then fits a straight line. Change the current range when the fit
+    should leave out part of the curve, such as the currents where the frequency levels
+    off.
 
     By default the fit starts at the lowest positive current that produced a
     spike and includes every higher current. Changing the range changes only
-    the fit. Give pulse_start_s when sweeps contain several stimulus pulses.
+    the fit. Give pulse_start_s when sweeps contain several stim epochs.
 
-    Pass these settings to AnalysisSession.analyze_fi(), or as fi in
-    AnalysisSettings. Spike detection must run first. The rate for each step
-    appears in the fi_steps table, and the fit in the fi table.
+    Pass FiSettings to AnalysisSession.analyze_fi(), or as fi in AnalysisSettings. Spike
+    detection must run first. The frequency for each stim epoch appears in the fi_steps
+    table, and the fit in the fi table.
     """
 
-    pulse_start_s: float | None = info("Optional onset for repeated stimulus pulses.", "FI", "s", default=None, ge=0)
+    pulse_start_s: float | None = info("Start of the stim epoch to use, when a sweep has several.", "FI", "s", default=None, ge=0)
     min_fit_levels: int = info("Minimum distinct currents required for regression.", "FI", default=3, ge=3)
     current_range_pa: tuple[float, float] | None = info(
         "Inclusive lower and upper fit currents.", "FI", "pA", default=None)
@@ -127,35 +125,35 @@ class FiSettings(Model):
 
 
 class AnalysisSettings(Model):
-    """Choose which measurements to run on a recording.
+    """Choose which analysis steps to run on a recording.
 
-    Each field holds the settings for one measurement, or None to skip it.
-    By default only spike detection runs. AnalysisSettings.all_steps() turns
-    on every measurement with its default settings. Firing versus current and
-    stimulus passive measurements require spike detection. Baseline checks
-    and seal tests can run without it.
+    The detection field holds the DetectionParameters. The other fields hold the
+    PassiveSettings, QcSettings and FiSettings. A step whose field is None is skipped.
+    By default only spike detection runs. AnalysisSettings.all_steps() turns on every
+    step with its default values. FI and the passive analysis of stim epochs require
+    spike detection. QC and the passive analysis of seal_test epochs can run without it.
 
-    Pass these settings to analyze() for one recording, or to
-    CollectionAnalyzer for a folder. They apply to every sweep. Each run saves
-    a copy, so you can always see which settings produced a result.
+    Pass AnalysisSettings to analyze() for one recording, or to CollectionAnalyzer for a
+    RecordingCollection. They apply to every sweep. Each AnalysisRun keeps a copy in
+    run.settings.
     """
 
-    detection: DetectionParameters | None = info("Trace settings, or None to skip detection.", "Detection", default_factory=DetectionParameters)
-    seal_test: PassiveSettings | None = info("Independent seal pulses.", "Passive", default=None)
-    stim_passive: PassiveSettings | None = info("Spike-free stimulus pulses.", "Passive", default=None)
-    qc: QcSettings | None = info("Raw baseline stability measurements.", "QC", default=None)
-    fi: FiSettings | None = info("Stimulus rates and recording FI fit.", "FI", default=None)
+    detection: DetectionParameters | None = info("DetectionParameters, or None to skip spike detection.", "Detection", default_factory=DetectionParameters)
+    seal_test: PassiveSettings | None = info("PassiveSettings for seal_test epochs, or None to skip them.", "Passive", default=None)
+    stim_passive: PassiveSettings | None = info("PassiveSettings for stim epochs without spikes, or None to skip them.", "Passive", default=None)
+    qc: QcSettings | None = info("QcSettings, or None to skip QC.", "QC", default=None)
+    fi: FiSettings | None = info("FiSettings, or None to skip FI.", "FI", default=None)
 
     @classmethod
     def all_steps(cls, *, passive: bool = True) -> Self:
-        """Turn on every measurement, each with its default settings.
+        """Turn on every analysis step, each with its default values.
 
         Args:
-            passive: Whether to include the passive measurements of the seal test
-                and the stimulus. The default is True.
+            passive: Whether to include the passive analysis of seal_test and stim
+                epochs. The default is True.
 
         Returns:
-            Settings to pass to analyze() or CollectionAnalyzer.
+            AnalysisSettings to pass to analyze() or CollectionAnalyzer.
         """
         return cls(
             qc=QcSettings(),

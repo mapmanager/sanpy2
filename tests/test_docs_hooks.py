@@ -13,20 +13,22 @@ sys.path.insert(0, str(ROOT / "scripts/docs"))
 from docs_hooks import SELF_LINK, build_info, clean_output, site_link  # noqa: E402
 
 REPO = "https://github.com/mapmanager/sanpy2"
+PAGES = {"get-started.md", "native-issues.md", "notebooks/README.md", "notebooks/plotting.ipynb"}
 
 
 @pytest.mark.parametrize(("source", "page", "target", "expected"), [
-    ("README.md", "index.md", "docs/analysis-guide.md", "analysis-guide.md"),
+    ("README.md", "index.md", "docs/get-started.md", "get-started.md"),
     ("README.md", "index.md", "examples/notebooks/README.md", "notebooks/README.md"),
     ("README.md", "index.md", "CHANGELOG.md", f"{REPO}/blob/main/CHANGELOG.md"),
-    ("docs/settings.md", "settings.md", "native-issues.md", "native-issues.md"),
+    ("docs/detection-parameters.md", "detection-parameters.md", "native-issues.md", "native-issues.md"),
+    ("docs/detection-parameters.md", "detection-parameters.md", "backend-design.md", f"{REPO}/blob/main/docs/backend-design.md"),
     ("docs/native-analysis.md", "native-analysis.md", "../examples/notebooks/plotting.ipynb",
      "notebooks/plotting.ipynb"),
     ("docs/native-analysis.md", "native-analysis.md", "missing.md", "missing.md"),
 ])
 def test_site_link(source: str, page: str, target: str, expected: str) -> None:
     """Follow a repository link to its page, or to GitHub when it has none."""
-    assert site_link(target, ROOT / source, page, REPO) == expected
+    assert site_link(target, ROOT / source, page, REPO, PAGES) == expected
 
 
 def test_clean_output() -> None:

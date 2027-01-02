@@ -47,7 +47,7 @@ def test_next_onset_excluded_and_missing_downstroke() -> None:
     event = _measure(t, mv, np.gradient(mv), 0, 1, 3, 2, 4)
     assert event.downstroke_dvdt is None
     assert event.issues[0].code == "missing_downstroke"
-    assert all("next onset" in issue.description for issue in event.issues if issue.code != "missing_dependency")
+    assert all("next threshold" in issue.description for issue in event.issues if issue.code != "missing_dependency")
     assert event.hw90_s is None
 
 

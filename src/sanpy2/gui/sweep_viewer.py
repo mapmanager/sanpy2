@@ -17,8 +17,8 @@ def sweep_browser(recording: Recording, run: AnalysisRun | None = None) -> VBox:
 
     Args:
         recording: Recording to browse.
-        run: Results of analyzing the recording. With them, the browser marks the
-            spikes and starts on the first sweep that has any.
+        run: AnalysisRun of the recording. With it, the browser marks the spikes and
+            starts on the first sweep that has any.
 
     Returns:
         The browser. Put it on the last line of a notebook cell to show it.

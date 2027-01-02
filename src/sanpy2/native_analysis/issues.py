@@ -64,8 +64,9 @@ class AnalysisIssue(Model):
     The code names the general reason, as defined by IssueCode. The feature
     names the affected measurement, and the description explains what happened
     this time. For example, a missing fast AHP prevents its half-width.
-    The description names a setting without its value, so that the same problem
-    reads the same in every run. Find the value in the settings of the run.
+    The description names a field, such as fast_ahp_window_ms, without its value, so
+    that the same issue reads the same in every AnalysisRun. Find the value in
+    run.settings.
 
     An error means the measurement could not be made. A warning marks
     something to review, and the value may still be present. Measurements that
@@ -103,8 +104,8 @@ _DEFINITIONS = {
         "Horizontal fitted line", "The measured FI slope is zero.",
         "No unique current-axis intercept exists."),
     IssueCode.INCONSISTENT_STIMULUS_DURATION: (
-        "Different stimulus lengths", "Selected pulses differ in duration.",
-        "Compare rates using each pulse duration and review the protocol."),
+        "Different stimulus lengths", "The stim epochs differ in duration.",
+        "Compare frequencies using the duration of each epoch, and review the protocol."),
     IssueCode.MISSING_RISING_CROSSING: (
         "No rising crossing", "The waveform never brackets the level on the rising side.",
         "The rising time and dependent width are unavailable."),
@@ -145,14 +146,14 @@ _DEFINITIONS = {
         "Missing baseline", "The required adjacent or boundary baseline is absent.",
         "Measurements requiring that baseline are unavailable."),
     IssueCode.MISSING_COMMAND: (
-        "Missing current information", "A holding or pulse current is unavailable.",
+        "Missing current information", "The current of the baseline or measured epoch is unavailable.",
         "The current increment and resistance cannot be calculated."),
     IssueCode.ZERO_CURRENT_STEP: (
         "Zero current increment", "The command remains at the holding level.",
         "Resistance and charging tau are unavailable. Voltage statistics remain available."),
     IssueCode.NONZERO_HOLDING_CURRENT: (
         "Nonzero holding current", "The baseline includes injected current.",
-        "Baseline voltage is retained without labeling it resting voltage."),
+        "Baseline voltage is retained without a resting voltage."),
     IssueCode.INSUFFICIENT_SAMPLES: (
         "Insufficient samples", "The interval contains too few observations.",
         "The affected statistic or fit is unavailable."),
@@ -166,8 +167,8 @@ _DEFINITIONS = {
         "Undefined ratio", "The denominator is zero.",
         "The ratio is unavailable. Its components are retained."),
     IssueCode.AMBIGUOUS_EPOCH: (
-        "Ambiguous pulse selection", "Several epochs match the requested role and timing.",
-        "Choose a unique pulse before measuring."),
+        "Ambiguous epoch selection", "Several epochs match the requested role and timing.",
+        "Choose one epoch with pulse_start_s."),
     IssueCode.FILTER_FAILED: (
         "Filtering failed", "The requested filter cannot process this trace.",
         "Measurements requiring the filtered signal are unavailable."),

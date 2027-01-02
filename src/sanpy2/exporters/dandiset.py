@@ -42,7 +42,7 @@ class Contributor(Model):
 
 
 class DandisetExportConfig(Model):
-    """The title, license and other details of a Dandiset you want to export.
+    """The metadata of a Dandiset you want to export, such as its name and license.
 
     Only the name, description and license are required.
     """
@@ -64,7 +64,7 @@ class DandisetExportConfig(Model):
 
     @classmethod
     def from_source(cls, path: str | Path) -> "DandisetExportConfig":
-        """Start from the details of an existing Dandiset.
+        """Create a DandisetExportConfig from an existing Dandiset.
 
         Use this when your recordings come from a published Dandiset. Check every
         field before you export, because the original may describe more recordings or
@@ -74,7 +74,7 @@ class DandisetExportConfig(Model):
             path: Folder of the Dandiset, or its dandiset.yaml file.
 
         Returns:
-            The details of the original. Its authors are kept, but not their email
+            The DandisetExportConfig. Its contributors are kept, but not their email
             addresses or who the contact was. Choose a contact with with_contact().
         """
         path = Path(path)
@@ -103,7 +103,7 @@ class DandisetExportConfig(Model):
                 default is False. Someone already listed stays listed.
 
         Returns:
-            A copy of the details with the contact.
+            A copy of the DandisetExportConfig with the contact.
 
         Raises:
             ValueError: The name or email address is invalid, or several contributors
@@ -156,7 +156,7 @@ class DandisetExportConfig(Model):
 
 @dataclass(frozen=True)
 class DandisetExportReport:
-    """What export_dandiset() created, and any problems it found.
+    """What export_dandiset() created, and any validation errors it found.
 
     Attributes:
         output_dir: Folder of the Dandiset.
@@ -165,10 +165,9 @@ class DandisetExportReport:
         asset_validation_passed: Whether the files passed DANDI's checks, or None
             if they were not checked.
         diagnostics: What DANDI's checks reported.
-        metadata_validation_errors: Problems with the details of the Dandiset
-            that you should fix.
-        archive_metadata_errors: Details that are still missing because the
-            DANDI Archive adds them. They are normal before you upload.
+        metadata_validation_errors: Errors in the Dandiset metadata that you should fix.
+        archive_metadata_errors: Metadata that is still missing because the DANDI
+            Archive adds it. These errors are normal before you upload.
     """
 
     output_dir: Path
@@ -248,20 +247,20 @@ def export_dandiset(collection: RecordingCollection | SavedCollection, output_di
             [RecordingCollection][sanpy2.collection.RecordingCollection] or a
             [SavedCollection][sanpy2.collection.SavedCollection].
         output_dir: Folder to create. Its parent folder must exist.
-        config: Title, license and other details of the Dandiset, as
+        config: Metadata of the Dandiset, as
             [DandisetExportConfig][sanpy2.exporters.dandiset.DandisetExportConfig].
         validate: Whether to name and check the files with DANDI's own tools.
             The default is True. False works offline, but checks only that each
             file meets the NWB standard.
 
     Returns:
-        The files that were created and any problems that were found, as a
+        The files that were created and any validation errors, as a
         [DandisetExportReport][sanpy2.exporters.dandiset.DandisetExportReport].
 
     Raises:
         FileExistsError: The folder already exists.
-        ValueError: The collection is empty, or a recording is missing a detail
-            listed in the note.
+        ValueError: The collection is empty, or a recording is missing metadata listed
+            in the note.
         RuntimeError: DANDI's tools are not installed or could not organize the
             files.
 

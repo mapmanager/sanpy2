@@ -27,7 +27,7 @@ class BatchReportRow(Model):
     """
 
     detection_coverage: DetectionCoverage = field_info("Detection coverage independent of storage.", "Analysis")
-    entry: str = field_info("Source catalog entry.", "Source")
+    entry: str = field_info("Entry of the recording in its RecordingCollection.", "Source")
     source: str | None = field_info("Original path or URL when known.", "Source")
     group_index: int | None = field_info("Zero-based group within the source.", "Source")
     batch_status: Literal["analyzed", "saved", "failed"] = field_info(
@@ -124,9 +124,9 @@ class SweepIndex(Model):
 
 
 class RunIndex(Model):
-    """Locate the saved settings and result tables of one analysis run.
+    """Locate the saved AnalysisSettings and result tables of one AnalysisRun.
 
-    A recording can keep several runs, for example with different settings.
+    A recording can keep several runs, for example with different AnalysisSettings.
     """
 
     run_id: str

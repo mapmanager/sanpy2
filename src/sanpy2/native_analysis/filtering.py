@@ -23,13 +23,13 @@ class FilterSettings(Model):
     filter also changes the shape of fast events, so compare the filtered and
     raw voltage before relying on spike widths or dV/dt.
 
-    Only the settings of the selected filter are used. The median filter
-    counts samples. The Butterworth cutoff must be below half the sampling
-    rate. The saved recording is never changed.
+    Only the fields of the selected filter are used. The median filter counts samples.
+    The Butterworth cutoff must be below half the sampling rate. The saved recording is
+    never changed.
 
-    These settings are part of both DetectionParameters and PassiveSettings.
-    Spike detection, seal tests and stimulus responses are each filtered
-    independently. Baseline checks always use the raw voltage.
+    DetectionParameters and PassiveSettings both inherit these fields, so spike
+    detection and the passive analysis of each role are filtered independently. QC
+    always uses the raw voltage.
     """
 
     filter_method: Literal["none", "median", "butterworth"] = info(

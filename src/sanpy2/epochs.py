@@ -32,12 +32,13 @@ class EpochRole(StrEnum):
     SanPy2 works out the roles from the command current when it opens a file.
 
     Attributes:
-        BASELINE: `"baseline"`, the holding current before or after a pulse.
+        BASELINE: `"baseline"`, the holding current before or after a seal_test or stim
+            epoch.
         SEAL_TEST: `"seal_test"`, a negative current pulse that is the same on
-            every sweep. It is used to measure passive properties.
+            every sweep. It is used for the passive analysis.
         STIM: `"stim"`, the main stimulus. Its current usually changes from sweep
             to sweep.
-        UNKNOWN: `"unknown"`, a part of the sweep that SanPy2 could not identify.
+        UNKNOWN: `"unknown"`, an epoch that SanPy2 could not identify.
     """
 
     UNKNOWN = "unknown"
@@ -47,10 +48,10 @@ class EpochRole(StrEnum):
 
 
 class Epoch(Model):
-    """One part of a sweep, such as the baseline or the current step.
+    """A time interval within a sweep, with one EpochRole and one WaveformType.
 
-    Measurements use the role to find the part they need. For example, firing
-    rate is measured in the epoch whose role is stim.
+    The analysis uses the role to choose epochs. For example, FI uses the epoch whose
+    role is stim. See [Epochs][epochs] for a figure.
 
     Times are in seconds from the start of the sweep. An epoch includes its start
     but not its stop, so two neighboring epochs never share a sample.

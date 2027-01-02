@@ -202,19 +202,19 @@ class BatchResults:
         self._items[item_id] = replace(fragment, row=fragment.row.model_copy(update=metadata.model_dump()))
 
     def replace_run(self, filename: str | Path, run: AnalysisRun, *, recording_index: int | None = None) -> None:
-        """Use a new analysis of one recording in place of its current one.
+        """Use a new AnalysisRun of one recording in place of its current one.
 
         Args:
             filename: File of the recording, such as `"cell1.abf"`. Use a
                 name from the filenames list.
-            run: New analysis of the same recording.
+            run: New AnalysisRun of the same recording.
             recording_index: Which recording to use when an NWB file contains
                 several, one for each electrode. The first is 0.
 
         Raises:
             KeyError: The results have no such recording.
             TypeError: run is not an AnalysisRun.
-            ValueError: The analysis belongs to another recording, several recordings
+            ValueError: The AnalysisRun belongs to another recording, several recordings
                 match, or recording_index is missing or too large.
         """
         item_id = self._item_id(filename, recording_index)
@@ -261,8 +261,9 @@ class CollectionAnalyzer:
 
         Args:
             collection: Recordings to analyze.
-            settings: Measurements to make and their settings. The default makes
-                every measurement with its default settings.
+            settings: Analysis steps to run, as
+                [AnalysisSettings][sanpy2.native_analysis.settings.AnalysisSettings].
+                The default is AnalysisSettings.all_steps().
             workers: How many recordings to analyze at the same time. The default
                 is 1. Each worker is a separate Python process.
             output_dir: Folder to create for the saved collection. Without it,
@@ -276,8 +277,8 @@ class CollectionAnalyzer:
                   [Zarr](https://zarr.dev) arrays.
 
         Yields:
-            One result per recording. Its entry is the file, its run is the
-                analysis, and its error is None or the reason it failed. A failed
+            One result per recording. Its entry is the file, its run is the AnalysisRun,
+            and its error is None or the reason it failed. A failed
                 recording does not stop the others.
 
         Raises:

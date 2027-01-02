@@ -15,7 +15,7 @@ results on a recording:
   recordings ([GitHub](https://github.com/nsdesai/patch_clamp_analysis/tree/v1.0.1),
   [archived release](https://doi.org/10.5281/zenodo.10975327)).
 
-**Why?** Labs often call these values by the same name. A spike width, sag or f–I
+**Why?** Labs often call these values by the same name. A spike width, sag or FI
 slope from one program can differ from another because the definition differs,
 even when both are correct. Check this table before comparing SanPy2's values
 with a paper or with results from another program.
@@ -31,11 +31,12 @@ with a paper or with results from another program.
 | Membrane time constant | Exponential fit to each step, from 1 to 80 ms after its onset | Mean of fits to several negative steps, each starting at 10% of the voltage change | Exponential fit to one step, from about 2 ms after its onset |
 | Sag | Steady minus lowest voltage in mV, and as a fraction of the largest voltage change, for every negative step | Fraction of the largest voltage change, from the step that comes closest to −100 mV | Highest voltage in the second half of the step minus the lowest in the first, in mV, at −60 pA. Its ratio is largest divided by steady voltage change |
 | Rheobase | Smallest positive step with a spike | Smallest positive step with a spike | Smallest positive step with a spike |
-| f–I slope | From rheobase to the largest step, using the mean rate at each current | All steps with a spike | From the step before rheobase to the step with the most spikes |
+| FI slope | From rheobase to the largest step, using the mean rate at each current | All steps with a spike | From the step before rheobase to the step with the most spikes |
 | Adaptation | First divided by second, and by last, instantaneous frequency in each step | Average relative change between successive intervals | Spikes in the second half of the step divided by the first half, at the step with the most spikes |
 
 IPFX values are its defaults. SanPy2's can be changed in the
-[settings](settings.md), and each saved analysis records the settings it used.
+[DetectionParameters, PassiveSettings and FiSettings](detection-parameters.md), and each
+AnalysisRun records the values it used.
 
 To see SanPy2 and IPFX mark the same spikes, open the
 [comparison notebook](../examples/notebooks/comparison/native_vs_ipfx.ipynb).

@@ -177,8 +177,8 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
     - Save them without analysis, with save().
 
     Note:
-        The original files are never changed. Metadata you set is kept in memory
-        until you save.
+        The original files are never changed. Experimental metadata you set is kept in
+        memory until you save.
     """
 
     root: Path
@@ -387,8 +387,8 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
 
         Note:
             NWB requires the time each recording was acquired. Use `"zarr"` for
-            recordings that do not have one. The choice affects only the
-            voltage and current, not the metadata or analysis.
+            recordings that do not have one. The choice affects only the voltage and
+            current, not the experimental metadata or AnalysisRuns.
         """
         path = Path(path).resolve()
         if path.exists():
@@ -459,8 +459,8 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
                 invalid.
 
         Note:
-            The change is kept in memory until you save. Results from an analysis
-            that has already run keep the metadata they had.
+            The change is kept in memory until you save. Results from an analysis that
+            has already run keep the experimental metadata they had.
         """
         entry, group, recording = self._locate(filename, recording_index)
         current = self._overrides.get((entry, group), {})
@@ -620,12 +620,12 @@ class RecordingCollection(ColumnVisibility, CollectionLayouts):
 
 
 class SavedCollection(ColumnVisibility, CollectionLayouts):
-    """A saved group of recordings, with their results and metadata.
+    """A saved group of recordings, with their AnalysisRuns and experimental metadata.
 
     A saved collection is a folder on disk. There are two ways to make one:
 
     - [CollectionAnalyzer][sanpy2.analysis.batch.CollectionAnalyzer] saves the
-      recordings and their analysis.
+      recordings and their AnalysisRuns.
     - RecordingCollection.save() saves the recordings without analysis.
 
     Open the folder and read its tables:
@@ -735,7 +735,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         return self.to_table().to_dataframe()
 
     def get_pooled_tables(self) -> PooledTables:
-        """Read the results of every recording, combined into tables.
+        """Read the results of every recording, as PooledTables.
 
         Each table covers one kind of result. For example, spikes has one row per
         spike and fi has one row per recording. Every row includes the recording's
@@ -993,7 +993,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         return edited
 
     def clear_analysis(self, filename: str | Path, *, recording_index: int | None = None) -> None:
-        """Permanently delete the analysis of one recording.
+        """Permanently delete the AnalysisRuns of one recording.
 
         The recording and its experimental metadata are kept. Its results are
         removed from every table. Nothing happens if it has no analysis.
@@ -1012,10 +1012,11 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         self._clear_analysis([self._recording_id(filename, recording_index)])
 
     def clear_all_analysis(self) -> None:
-        """Permanently delete the analysis of every recording.
+        """Permanently delete the AnalysisRuns of every recording.
 
-        Use this before you analyze a saved collection again, for example with new
-        settings. The recordings and their experimental metadata are kept.
+        Use this before you analyze a saved collection again, for example with a
+        different AnalysisSettings. The recordings and their experimental metadata are
+        kept.
 
         ```python
         saved.clear_all_analysis()
@@ -1113,7 +1114,7 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
         return self.store(filename, recording_index=recording_index).read_recording()
 
     def read_run(self, filename: str | Path, *, recording_index: int | None = None) -> AnalysisRun | None:
-        """Read the analysis of one recording, including the settings it used.
+        """Read the selected AnalysisRun of one recording.
 
         Args:
             filename: Original file of the recording, such as `"cell1.abf"`. Use a
@@ -1122,9 +1123,9 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
                 several, one for each electrode. The first is 0.
 
         Returns:
-            The analysis, as an
-                [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun], or None if the
-                recording has not been analyzed.
+            The [AnalysisRun][sanpy2.native_analysis.run.AnalysisRun], or None if the
+            recording has not been analyzed. Its settings field holds the
+            AnalysisSettings that were used.
 
         Raises:
             KeyError: The collection has no such recording.

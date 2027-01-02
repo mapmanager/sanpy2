@@ -1,294 +1,204 @@
-# Native analysis measurements
+# How each measurement is calculated
 
-This is the scientific specification for SanPy2 current-clamp analysis.
-Times are sweep-relative seconds unless otherwise indicated. Values below
-describe default settings. For a particular run, inspect its effective
-settings. See [Settings](settings.md) for defaults and
-[backend design](backend-design.md#analysis-runtime) for execution and reruns.
+Use this page to find out what a number in a results table means. It describes the
+calculation with the default values of [DetectionParameters](detection-parameters.md),
+[PassiveSettings](detection-parameters.md#sanpy2.native_analysis.settings.PassiveSettings),
+[FiSettings](detection-parameters.md#sanpy2.native_analysis.settings.FiSettings) and
+[QcSettings](detection-parameters.md#sanpy2.native_analysis.settings.QcSettings). Every
+AnalysisRun keeps the values it used in `run.settings`.
+
+The same name can mean something different in another program. See the
+[comparison with other methods](neuronal-feature-reference.md) before comparing values.
+
+Some rules apply throughout:
+
+- **Time** is in seconds from the start of the sweep.
+- **Voltage** is the raw voltage, unless `filter_method` is set. The filter applies to spike
+  detection and the passive analysis. QC always uses the raw voltage.
+- **Epochs** divide each sweep into intervals. The analysis uses the role of each epoch:
+  `baseline`, `seal_test` or `stim`. See [Epochs](epochs.md) for an example of each.
+- **`delta_current_pa`** is the current during an epoch minus the current during the
+  baseline epoch just before it.
+- **Empty values** mean that something could not be measured, never zero. The other
+  measurements are kept, and the `issues` table gives the reason.
 
 ## Spike detection
 
-The low-level detector takes a voltage trace and returns accepted spikes.
-Recording analysis supplies the command trace for transition warnings and
-assigns each onset to an epoch after detection.
+SanPy2 finds spikes by how fast the voltage rises, called dV/dt. It works through each
+sweep in this order:
 
-```python
-from sanpy2.loading import load_recording
-from sanpy2.native_analysis.detection import detect_spikes
-from sanpy2.native_analysis.parameters import DetectionParameters
+1. **Find dV/dt crossings.** Calculate dV/dt at every sample. A possible spike starts where
+   it goes from below `dvdt_threshold` (10 mV/ms) to that value or more.
+2. **Find the peak.** Take the highest voltage within `peak_window_ms` (5 ms). The voltage
+   must stop rising there, so a sweep that ends during the rise does not count.
+3. **Set the threshold.** Go to the fastest point of the rise, then back to the first
+   sample of the same rise at or above `dvdt_threshold`. An earlier bump that fell back
+   below it is ignored.
+4. **Check the size.** Keep the spike if its peak is at least `min_peak_mv` (−20 mV) and its
+   height is at least `min_height_mv` (10 mV).
+5. **Check the spacing.** If two thresholds are less than `refractory_ms` (2 ms) apart, keep
+   the spike with the larger height.
 
-recording = load_recording("tests/data/abf/2021_07_20_0010.abf")
-params = DetectionParameters()
-events = detect_spikes(recording.sweeps[17].voltage, params)
-```
+Two spikes closer together than `peak_window_ms` can be counted as one. For firing above
+about 200 Hz, use a smaller value.
 
-### Filtering and derivative
+## Spikes
 
-- Use raw voltage by default. The optional median filter uses three samples
-  and nearest-value padding. The optional second-order Butterworth low-pass
-  uses a 3000 Hz default cutoff, forward and backward. It requires a uniform
-  clock, a cutoff strictly below Nyquist and enough samples for padding.
-  The selected waveform supplies all measurements. Raw samples remain intact.
-- Calculate `np.gradient(mV, time_s) / 1000` once. A transition from below
-  10 mV/ms to at least 10 mV/ms starts a candidate at the latter sample. There
-  is no interpolation or secondary threshold. The detector passes the derivative to the candidate generator.
+Each row of the `spikes` table is one spike. Every feature is measured before the
+threshold of the next spike, or the end of the sweep.
 
-### Candidate peaks and refractory selection
+| Feature | Columns | Definition |
+| --- | --- | --- |
+| Threshold | `threshold_mv`, `threshold_s` | Voltage and time at the sample found in step 3 |
+| Peak | `peak_mv`, `peak_s` | Highest voltage, found in step 2 |
+| Height | `height_mv` | Peak minus threshold |
+| Upstroke | `upstroke_dvdt` | Largest dV/dt between threshold and peak |
+| Downstroke | `downstroke_dvdt` | Most negative dV/dt from the peak until the voltage returns to threshold |
+| Upstroke/downstroke ratio | `upstroke_downstroke_ratio` | Upstroke divided by the absolute value of the downstroke |
+| Interspike interval (ISI) | `isi_s` | Time from the previous threshold to this one |
+| Instantaneous frequency | `instantaneous_frequency_hz` | 1 divided by `isi_s` |
 
-- Take the first maximum within 5 ms of the candidate crossing, including the endpoint.
-  When spikes are closer together than this window, a larger second peak replaces
-  the first. Use a shorter window for firing above about 200 Hz.
-  Require a later sample to confirm the voltage has stopped rising. A trace
-  ending at its maximum cannot confirm a peak. Require a peak after onset,
-  at least −20 mV, and a positive height of at least 10 mV above onset.
-  For each unique peak, start with the earliest candidate and find the
-  maximum derivative from that candidate up to (excluding) the peak. Walk
-  backward to the start of the continuous interval at or above threshold
-  containing that maximum. This sample defines onset. Apply height and
-  refractory criteria using the refined onset. An earlier
-  crossing that falls back below threshold before the spike is ignored.
-- Compare successive qualifying onsets with the last retained event. Within
-  2 ms keep the larger height, breaking ties in favor of the earlier event.
-  Number events from zero within each sweep. An empty tuple means no events
-  met these criteria.
+The first spike of a sweep has no `isi_s` or `instantaneous_frequency_hz`.
 
-## Waveform boundaries and widths
+### Half-width
 
-`detect_spikes` measures every accepted event after refractory selection.
-Sample times refer to the sweep clock. All calculations use the selected
-analysis waveform and its full-sweep derivative, including when plotting a
-shorter interval. The next accepted threshold sample is excluded. For the
-final spike the last sample is available.
+`hw50_s` is the half-width: the time between the rising and falling voltage, halfway from
+threshold to peak. `hw10_s`, `hw20_s`, `hw80_s` and `hw90_s` are the widths at 10, 20, 80 and
+90% of the height.
 
-- Upstroke is the maximum dV/dt from threshold up to, but excluding, peak.
-  Downstroke is the most negative dV/dt from peak through the first sample
-  at or below threshold voltage, bounded by the event. Without a return,
-  use the available falling phase. No negative value gives a missing
-  downstroke issue. Both results include sample, time, Vm and signed mV/ms.
-  Inspect noisy derivatives before interpreting their extrema.
-- Width levels are threshold voltage plus 10, 20, 50, 80 or 90 percent
-  of peak minus threshold. Walk out from the peak on each side to the first
-  sample at or below the level. Interpolate linearly between bracketing
-  samples using the recorded times. Width in seconds is falling minus rising
-  time. For example, `hw50_s` retains `hw50_rising_s`, `hw50_falling_s`
-  and `hw50_mv` on the same spike.
-- When a crossing is unavailable, keep the level, any successful crossing,
-  the spike and all independent measurements. The missing crossing and
-  width are null. Inspect `spike.issues` for the affected feature, stable code,
-  severity and description. A successful measurement can still be noisy.
+The times are interpolated between samples, so a width can be more precise than the
+sampling interval. If the voltage never falls back to a level, that width is empty.
 
-### General trough and slope ratio
+### Fast AHP
 
-After each accepted peak, take the first occurrence of the lowest analysis
-voltage through `trough_window_ms` (default 50 ms). Stop before the next
-threshold or at the last sweep sample. The peak itself is excluded.
-Keep a minimum on the final sample with a `window_edge` warning. An empty
-search leaves the measurements null. Latency is measured from the peak.
-Amplitude is threshold voltage minus trough voltage and can be negative.
-Use `trough_mv` and `trough_amplitude_mv` for point and segment overlays.
+The fast afterhyperpolarization (AHP) is the lowest voltage within `fast_ahp_window_ms`
+(10 ms) of the peak. It must be below threshold, and the voltage must rise again within
+that window.
 
-Recording analysis passes the command trace to `detect_spikes`. For a
-standalone trace, pass `current=sweep.current` to enable the same check.
-Each minimum search (general trough and fast AHP) reports its first
-command change after the peak through the last included voltage sample.
-Any change between successive command samples counts, including changes
-on a ramp. This warning preserves all measurements. The separate fast AHP
-half-recovery window does not extend the minimum search.
+- `fast_ahp_mv` is the lowest voltage.
+- `fast_ahp_amplitude_mv` is threshold minus `fast_ahp_mv`.
+- `fast_ahp_latency_s` is the time from the peak to the lowest voltage.
+- `fast_ahp_hw50_s` is how long the voltage stays below the level halfway between threshold
+  and `fast_ahp_mv`. It must recover to that level within `fast_ahp_recovery_window_ms`
+  (20 ms) of the peak.
 
-The dimensionless `upstroke_downstroke_ratio` divides the maximum upstroke
-by the absolute negative downstroke. A missing downstroke leaves the ratio
-null with a `missing_dependency` issue.
+### Trough
 
-### Fast afterhyperpolarization
+The trough, `trough_mv`, is the lowest voltage within `trough_window_ms` (50 ms) of the
+peak. Unlike the fast AHP, it does not have to be below threshold or be followed by a rise.
+`trough_amplitude_mv` is threshold minus trough, so it is negative when the trough is above
+threshold.
 
-Every accepted spike gets a fast AHP measurement attempt on the analysis
-voltage. Both configurable limits start at the peak and include the sample
-at the time limit. Both stop before the next onset or at the sweep end.
+Look at the `issues` table before using a trough or fast AHP. A `command_transition` warning
+means that the current changed during the search. A `window_edge` warning means that the
+trough was the last sample searched. In both cases the value may not reflect the cell.
 
-- Within `fast_ahp_window_ms` (10 ms), find the lowest voltage after the peak.
-  Use the first occurrence and require a value below onset and at least one
-  later, higher sample in this window. A terminal minimum without a rise is
-  unconfirmed. Latency runs from peak to trough. Depth is onset minus trough.
-- At the midpoint of onset and trough voltage, interpolate the nearest
-  crossings on either side of the trough. Search back to the peak and
-  forward through `fast_ahp_recovery_window_ms` (20 ms from peak).
-  `fast_ahp_hw50_s` is rising time minus falling time.
-- Issues carry `feature_group="fast_ahp"` and the affected field. An absent
-  trough leaves width unavailable with a dependency issue. Missing recovery
-  preserves the trough, level and falling time. Recovery exactly on the last
-  allowed sample retains the width with a `window_edge` warning.
+## FI
 
-The trough point and horizontal width use the shared plotting schema.
-Add `fast_ahp_amplitude_mv` for a vertical depth segment. Cell-specific
-curation belongs downstream.
+FI is spike frequency against stimulus current. It uses the spikes whose threshold falls
+within the `stim` epoch, which must be a square step. Each sweep needs one `stim` epoch. If yours
+have several, [choose which one to measure](epochs.md#choose-between-several-stim-epochs).
 
-## Passive measurements
+### fi_steps
 
-Inspect existing role assignments with `recording.epoch_table()`. The table
-includes unknown epochs by default. Filter with `role="stim"` or
-`role=["stim", "seal_test"]`. Filtering retains the preceding baseline for
-calculating ΔI even when baseline rows are hidden. Identify rows by sweep and local epoch ID. Compare
-roles and times across sweeps because splitting a flat command to restore
-a zero-step stimulus can change the ID sequence. For classified pulses,
-ΔI uses the preceding baseline. Missing references remain null.
+Each row of the `fi_steps` table is the `stim` epoch of one sweep.
 
-`PassiveSettings` is the detection settings model for a passive response.
-It and `DetectionParameters` inherit the three flat fields of
-`FilterSettings`. The shared `filter_voltage` accepts that base directly.
-It processes the entire sweep before window selection. Each family has
-independent controls. The default is raw Vm. See [Settings](settings.md#passive-responses).
+| Feature | Columns | Definition | Spikes needed |
+| --- | --- | --- | --- |
+| Current | `delta_current_pa` | `stim` minus baseline current | 0 |
+| Frequency | `frequency_hz` | Spike count divided by the duration of the epoch | 0 |
+| First-spike latency | `first_spike_latency_s` | Start of the epoch to the first threshold | 1 |
+| ISI | `first_isi_s`, `last_isi_s`, `mean_isi_s` | Between thresholds within the epoch | 2 |
+| Instantaneous frequency | `first_frequency_hz`, `last_frequency_hz`, `max_instantaneous_frequency_hz` | 1 divided by each ISI | 2 |
+| Mean instantaneous frequency | `mean_instantaneous_frequency_hz` | Mean of the instantaneous frequencies, not 1 divided by `mean_isi_s` | 2 |
+| Frequency ratios | `first_second_frequency_ratio`, `first_last_frequency_ratio` | First instantaneous frequency divided by the second, and by the last | 3 |
 
-Use `session.analyze_passive(PassiveSettings(role="seal_test"))` independently.
-For `role="stim"` first run spike detection. Require successful detection
-and no onsets inside that stimulus, regardless of spikes elsewhere.
+A frequency ratio above 1 means that firing slowed down. A spike before the `stim` epoch
+never counts toward an ISI within it.
 
-`EpochTable.by_role()` returns zero or more local epochs. The zero-current
-stimulus can be inferred by splitting a flat command interval, changing
-local IDs despite identical role timing. Missing roles create no result.
-Resolve repeated roles with `pulse_start_s` or inspect the ambiguity issue.
-Use `SweepResult.seal_test` and `SweepResult.stim_passive` for the two optional results
-and `run.to_tables().passive` for one row per measured pulse.
+### fi
 
-- Average the final 20 ms of the immediately preceding baseline, bounded by
-  its start. Resting Vm is available at zero holding current. Compute the
-  final 20% pulse mean and population standard deviations. Stops are exclusive.
-- Use signed steady minus baseline voltage and pulse minus holding current.
-  Resistance in MΩ is 1000 × ΔVm (mV) / ΔI (pA). A zero step preserves
-  the means and skips resistance, sag and fitting.
-- Fit V∞ + A exp(−t/τ) by least squares for both current polarities, with
-  t in seconds from onset and positive τ. Default window [1, 80) ms ends
-  no later than pulse offset. At least four samples are needed. Preserve
-  coefficients, bounds and RMSE for replotting. No fit quality cutoff applies.
-- For negative steps, sag is steady Vm minus the first minimum in the pulse.
-  Divide by baseline minus minimum for the ratio. Retain the measured value
-  and flag a minimum in the steady interval or at the final sample.
-- Plot windows and fits using `plot_passive` from either native plotting
-  backend. The widget in `sanpy2.gui.passive_viewer` uses the applied snapshot.
-  Editing fields alone never triggers analysis.
+Each recording has one row in the `fi` table.
 
-Use `passive_browser(session, sweep_id=10, residuals=True)` to compare the
-measured steady voltage and fitted asymptote. Both plotting backends support
-`residuals=True` for analysis voltage minus fit inside the fitted window.
-The browser displays tau in milliseconds and preserves seconds in results.
-**Zoom to fit** changes only the linked time axes. It uses the stored fit
-start and stop times and is disabled when the selected pulse has no fit.
+- **Observed rheobase**, `observed_rheobase_pa`, is the smallest positive
+  `delta_current_pa` with a spike. It is one of the currents you recorded, not an estimate
+  between them.
+- **Maximum frequency**, `max_frequency_hz`, is the highest `frequency_hz` of any `stim`
+  epoch.
+- **FI slope**, `fi_slope_hz_per_pa`, is the slope of a straight line fitted to
+  `frequency_hz` against `delta_current_pa`. The fit uses every current from the observed
+  rheobase to the largest, and needs at least `min_fit_levels` (3). Sweeps with the same
+  current are averaged first, so each current counts once.
+- **FI R²**, `fi_r_squared`, is the R² of that line. It is empty when every frequency is the
+  same.
+- **X intercept**, `fi_x_intercept_pa`, is where the line crosses zero frequency. It is an
+  extrapolation and can differ from the observed rheobase.
 
-For a spike-free zero-current stimulus, retain baseline and steady voltage
-statistics. Report `zero_current_step` separately for `input_resistance_mohm`
-and `tau_s` so each null can be traced to its own issue.
+If the frequency falls at a higher current, `fi_monotonic` is false and a warning is added.
+The line is still fitted, so check whether the fit should stop before the fall. Change its
+range with `current_range_pa`.
 
-Use `sanpy2.native_analysis.presets.preset_table` to compare parameters across
-named presets in one family (`spikes`, `seal_test`, `stim`, `qc`, or `fi`).
-The comparison runs independently of recordings. Use `get_preset` to retrieve
-a preset and `session.run.settings` to inspect the settings actually applied.
-A selected pulse remains visible even when spikes preclude passive analysis.
+## Passive
 
-## Sweep QC
+Each row of the `passive` table is one [epoch](epochs.md), and the `role` column says which:
 
-Use `session.analyze_qc()` for raw voltage statistics. Pass `QcSettings` to
-change the [window settings](settings.md#baseline-checks). Batch the steps within one recording
-with `analyze(recording, AnalysisSettings(qc=QcSettings()))`. For QC alone
-set `detection=None`. Each step retains the others' results and provenance.
-QC never labels a sweep acceptable or modifies downstream eligibility.
+- `seal_test` epochs are always measured.
+- `stim` epochs are measured only when they contain no spikes.
 
-The default half-open windows cover the final 100 ms of the initial and
-final baseline epochs. A positive offset moves a window earlier. If just
-one boundary is missing from an otherwise annotated protocol, preserve
-the other side and report the missing baseline. With no baseline roles
-or a single uninterrupted epoch, use the first and last 100 ms of the
-sweep (`window_source="sweep_edges"`). In that case the pre offset advances
-from the start. Edge windows may include activity. Inspect the trace.
-A requested window must fit entirely in the available interval. Each
-statistic requires at least two samples. Windows are evaluated separately
-and may overlap for short recordings.
+| Feature | Columns | Definition |
+| --- | --- | --- |
+| Baseline | `baseline_mv` | Mean voltage during the last `baseline_window_ms` (20 ms) before the epoch |
+| Resting Vm | `resting_mv` | `baseline_mv`, only when the holding current is zero |
+| Steady | `steady_mv` | Mean voltage during the last `steady_fraction` (20%) of the epoch |
+| Input resistance | `input_resistance_mohm` | `steady_mv` minus `baseline_mv`, divided by `delta_current_pa` |
+| Tau | `tau_s` | Membrane time constant, from the fit below |
+| Sag | `sag_mv` | `steady_mv` minus the lowest voltage during the epoch |
+| Sag ratio | `sag_ratio` | `sag_mv` divided by `baseline_mv` minus the lowest voltage |
 
-For each window compute the arithmetic mean, population standard deviation
-(RMS about the mean), maximum minus minimum and ordinary least-squares
-slope of voltage against actual time in seconds. Store start and stop times,
-sample count, baseline ID where applicable and fitted voltages at both
-boundaries. Both mean and RMS changes are signed post minus pre. A failed
-slope leaves the other measurements intact. Missing inputs produce
-dependency issues for the affected changes. Loader exclusions remain
-sweep issues and produce no QC row.
+**Tau.** SanPy2 fits one exponential to the voltage from `tau_start_ms` (1 ms) to
+`tau_stop_ms` (80 ms) after the start of the epoch, or to its end if that is sooner:
 
-Use `run.get_sweep(14).qc` or `run.to_tables().qc`. Both native plotting
-backends expose `plot_qc(recording, run, sweep_id, view="full")` with
-`"pre"` and `"post"` close-ups. The [notebook](../examples/notebooks/native_analysis/qc_analysis.ipynb)
-shows the browser and summary. The editable [script](../scripts/inspect/inspect_qc.py)
-opens one Plotly view. The raw trace, command and stored segments share
-a time axis. Changing the view never refits a slope.
+V(t) = V<sub>∞</sub> + A e<sup>−t/τ</sup>
 
-## FI analysis
+Here t is the time since the epoch started, V<sub>∞</sub> is `tau_fit_asymptote_mv`, A is
+`tau_fit_amplitude_mv` and τ is `tau_s`. Poor fits are not removed. Check `tau_fit_rmse_mv`,
+the root mean squared difference between the fit and the voltage, or plot the fit.
 
-FI measures firing frequency as a function of the stimulus current increment.
-The example uses the recording loaded above. Rerunning the fit reuses detected
-spikes.
+**Sag.** It is measured only when `delta_current_pa` is negative. A ratio near 0 means little
+or no sag. A `minimum_in_steady_window` warning means that the lowest voltage is within the
+window used for `steady_mv`, so the voltage had not recovered.
 
-```python
-from sanpy2.native_analysis.analyzer import AnalysisSession
-from sanpy2.native_analysis.settings import FiSettings
-from sanpy2.native_analysis.plotting.plotly import plot_fi, plot_fi_step
+When `delta_current_pa` is 0, `baseline_mv` and `steady_mv` are measured, but input
+resistance, tau and sag are empty.
 
-session = AnalysisSession(recording)
-session.analyze_spikes()
-run = session.analyze_fi()
-summary_figure = plot_fi(run, show_intercept=True)
-step_figure = plot_fi_step(recording, run, sweep_id=14)
-refit = session.analyze_fi(FiSettings(current_range_pa=(20, 100)))
-```
+## QC
 
-The [notebook](../examples/notebooks/native_analysis/fi_analysis.ipynb) uses an
-included recording. The [script](../scripts/inspect/inspect_fi.py) opens the same plots. Matplotlib
-exposes the same plot functions. The browser highlights the selected
-stimulus and supports summaries by sweep or current.
+Each row of the `qc` table is one sweep. QC measures the raw voltage in two windows: the last
+`pre_window_ms` (100 ms) of the first baseline epoch and the last `post_window_ms` (100 ms) of
+the final baseline epoch. Columns start with `pre_` or `post_`.
 
-**Interval ownership.** After refractory selection, the later spike in each
-consecutive pair receives the threshold difference in seconds and its
-reciprocal in Hz. The first spike of each sweep has two nulls. For thresholds
-at 90, 110 and 150 ms with a stimulus beginning at 100 ms, the 110 ms spike
-has a sweep interval of 20 ms (50 Hz). Only the 40 ms interval ending at
-150 ms (25 Hz) belongs to FI. Latency is 10 ms.
+| Feature | Columns | Definition |
+| --- | --- | --- |
+| Mean | `pre_mean_mv`, `post_mean_mv` | Mean voltage |
+| RMS | `pre_rms_mv`, `post_rms_mv` | Root mean square around the mean, which is the standard deviation |
+| Peak to peak | `pre_peak_to_peak_mv`, `post_peak_to_peak_mv` | Highest minus lowest voltage |
+| Slope | `pre_slope_mv_per_s`, `post_slope_mv_per_s` | Slope of a straight line fitted to the voltage |
+| Post − pre mean | `delta_vm_mv` | `post_mean_mv` minus `pre_mean_mv` |
+| Post − pre RMS | `delta_rms_mv` | `post_rms_mv` minus `pre_rms_mv` |
 
-**Stimulus selection.** Use one square `stim` epoch per sweep. For multiple
-matches select `pulse_start_s`. The current increment is the command minus
-the preceding baseline command. Retain timing and count when the increment
-is unknown and omit that point from current-based calculations. Excluded,
-failed and missing-stimulus sweeps have no step. A successful silent pulse
-has zero count and rate. QC and passive results never gate these measurements.
+If a sweep has no baseline epoch, or is a single epoch, the windows are at the start and end
+of the sweep and `window_source` is `sweep_edges`. Those windows can contain spikes, so look
+at the sweep. If a sweep has baseline epochs but does not start or end with one, the columns
+for that side are empty.
 
-**Timing.** Count thresholds in [start, stop) and divide by individual pulse
-duration in seconds. The first spike gives latency from stimulus onset. Two give first, last and mean
-ISI, first and last frequency, arithmetic mean of reciprocal ISIs and maximum
-instantaneous frequency. Three give the second ISI and frequency and both
-first/second and first/last frequency ratios. Values above one indicate a
-lower later frequency. Short trains receive one timing diagnostic. Unequal
-pulse durations generate a warning.
+QC never accepts or rejects a sweep. Choosing which sweeps to use is up to you.
 
-**Recording summary.** Observed rheobase is the minimum strictly positive
-increment with a spike, retaining the first such sweep in acquisition order.
-Zero-step firing gets a separate warning. Maximum frequency uses individual
-step rates. Sort all distinct known current levels and average repeats.
-Compare adjacent means, allowing plateaus and 1e-12 Hz numerical roundoff.
-With fewer than two levels, monotonicity is undefined. Record the count
-and largest magnitude of decreases. A decrease generates a warning and
-leaves the regression available.
+## Issues
 
-**Regression.** Fit an intercept and slope by ordinary least squares on one
-mean rate per current level. Default bounds run from observed rheobase to
-the highest tested current and include later zeros. The optional inclusive
-bounds override the default, even when no positive rheobase is observed.
-The minimum is three distinct levels. `fi_fit_point_count` counts selected
-levels even when insufficient. Only actual contributors receive
-`included_in_fi_fit=True`. A constant rate has undefined R². A zero slope
-has no unique current-axis intercept. Otherwise the extrapolated intercept
-is minus the fitted intercept divided by slope. A refit leaves rheobase and
-the full-curve monotonicity check unchanged.
+One failed measurement does not remove the others. A spike with no fast AHP still has its
+threshold, height and half-width.
 
-## Measurement failures and curation
-
-Keep independent measurements when a feature fails. For example, an
-unconfirmed fast AHP leaves its depth and half-width undefined while the
-spike peak and upstroke remain available. A warning can accompany a valid
-number. Inspect the signal and the [issue definitions](native-issues.md)
-before applying cell-specific curation. See [detection outcomes](backend-design.md#detection-outcomes)
-for the distinction between a failed feature and a failed sweep.
+Each row of the `issues` table is one AnalysisIssue. An `error` explains an empty value. A
+`warning` comes with a value that you should check. [Issue codes](native-issues.md) explains
+each `code`. SanPy2 does not remove anything for you, so look at the recording before
+excluding a spike or sweep.

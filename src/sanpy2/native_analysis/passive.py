@@ -20,7 +20,7 @@ from sanpy2.schema import Model, field_info as info
 class ExponentialPlot(Model):
     """Identify PassiveResult fields needed to redraw a fitted response.
 
-    The interval uses sweep time. Subtract the pulse origin before evaluating
+    The interval uses sweep time. Subtract the epoch start before evaluating
     the stored exponential coefficients, even when the fit starts later.
     A viewer can reproduce the curve without refitting the voltage.
     """
@@ -41,7 +41,7 @@ def _segment(x: str, y: str, x2: str, y2: str) -> FeaturePlot:
 
 
 class PassiveResult(Model):
-    """Retain the available measurements for one selected pulse on a sweep.
+    """Retain the available measurements for one selected epoch on a sweep.
 
     The role selects the seal_test or stim_passive slot on SweepResult.
     Windows use sweep-relative seconds with exclusive stops. Voltage means
@@ -52,21 +52,21 @@ class PassiveResult(Model):
     Consult issues for failures affecting individual measurements.
     """
 
-    role: PassiveRole = info("Selected pulse role.", "Identity")
-    epoch_id: int = info("Pulse ID on this sweep.", "Identity")
+    role: PassiveRole = info("EpochRole of the measured epoch.", "Identity")
+    epoch_id: int = info("Epoch ID on this sweep.", "Identity")
     baseline_epoch_id: int | None = info("Immediately preceding baseline.", "Identity", default=None)
-    pulse_start_s: float = info("Pulse onset.", "Timing", "s")
-    pulse_stop_s: float = info("Pulse stop.", "Timing", "s")
+    pulse_start_s: float = info("Start of the epoch.", "Timing", "s")
+    pulse_stop_s: float = info("End of the epoch.", "Timing", "s")
     baseline_start_s: float | None = info("Bounded baseline start.", "Timing", "s", default=None)
     steady_start_s: float = info("Start of final averaging interval.", "Timing", "s")
     holding_current_pa: float | None = info("Baseline command.", "Passive", "pA", default=None)
-    pulse_current_pa: float | None = info("Pulse command.", "Passive", "pA", default=None)
-    delta_current_pa: float | None = info("Pulse minus baseline current.", "Passive", "pA", default=None, title="Current step")
-    baseline_mv: float | None = _feature("Pre-pulse mean.", "passive", "mV", "Baseline",
+    pulse_current_pa: float | None = info("Command current during the epoch.", "Passive", "pA", default=None)
+    delta_current_pa: float | None = info("Epoch minus baseline current.", "Passive", "pA", default=None, title="Current step")
+    baseline_mv: float | None = _feature("Mean just before the epoch.", "passive", "mV", "Baseline",
         _segment("baseline_start_s", "baseline_mv", "pulse_start_s", "baseline_mv"), default=None)
-    baseline_std_mv: float | None = info("Population SD before the pulse.", "Passive", "mV", default=None)
+    baseline_std_mv: float | None = info("Population SD just before the epoch.", "Passive", "mV", default=None)
     resting_mv: float | None = info("Baseline mean at zero holding current.", "Passive", "mV", default=None, title="Resting Vm")
-    steady_mv: float | None = _feature("Mean at pulse end.", "passive", "mV", "Steady",
+    steady_mv: float | None = _feature("Mean at the end of the epoch.", "passive", "mV", "Steady",
         _segment("steady_start_s", "steady_mv", "pulse_stop_s", "steady_mv"), default=None)
     steady_std_mv: float | None = info("Population SD in final interval.", "Passive", "mV", default=None)
     delta_voltage_mv: float | None = _feature("Steady minus baseline voltage.", "passive", "mV", "ΔVm",
@@ -74,20 +74,20 @@ class PassiveResult(Model):
     input_resistance_mohm: float | None = info("Signed steady ΔVm divided by ΔI.", "Passive", "MΩ", default=None)
     tau_s: float | None = _feature("Single exponential time constant.", "passive", "s", "Tau fit",
                                    ExponentialPlot(), default=None)
-    tau_fit_start_s: float | None = info("Requested fit start within pulse.", "Tau", "s", default=None)
+    tau_fit_start_s: float | None = info("Requested fit start within the epoch.", "Tau", "s", default=None)
     tau_fit_stop_s: float | None = info("Bounded fit stop.", "Tau", "s", default=None)
-    tau_fit_amplitude_mv: float | None = info("Fitted offset at pulse onset.", "Tau", "mV", default=None)
+    tau_fit_amplitude_mv: float | None = info("Fitted offset at the start of the epoch.", "Tau", "mV", default=None)
     tau_fit_asymptote_mv: float | None = info("Fitted limiting voltage.", "Tau", "mV", default=None)
     tau_fit_rmse_mv: float | None = info("Root mean squared fit residual.", "Tau", "mV", default=None)
-    sag_min_sample: int | None = info("First pulse minimum sample.", "Sag", "samples", default=None)
-    sag_min_s: float | None = info("Time of pulse minimum.", "Sag", "s", default=None, title="Sag minimum time")
-    sag_min_mv: float | None = _feature("Minimum on negative pulse.", "passive", "mV", "Minimum",
+    sag_min_sample: int | None = info("First sample at the minimum voltage.", "Sag", "samples", default=None)
+    sag_min_s: float | None = info("Time of the minimum voltage.", "Sag", "s", default=None, title="Sag minimum time")
+    sag_min_mv: float | None = _feature("Minimum voltage, when delta_current_pa is negative.", "passive", "mV", "Minimum",
         FeaturePlot(signal="vm", geometry="point", x="sag_min_s", y="sag_min_mv"), default=None, title="Sag minimum voltage")
-    sag_latency_s: float | None = info("Time from onset to minimum.", "Sag", "s", default=None)
+    sag_latency_s: float | None = info("Time from the epoch start to the minimum.", "Sag", "s", default=None)
     sag_mv: float | None = _feature("Steady minus minimum voltage.", "passive", "mV", "Sag",
         _segment("sag_min_s", "sag_min_mv", "sag_min_s", "steady_mv"), default=None)
     sag_ratio: float | None = info("Sag divided by baseline minus minimum.", "Sag", "ratio", default=None)
-    issues: tuple[AnalysisIssue, ...] = info("Pulse diagnostics.", "Quality", default=())
+    issues: tuple[AnalysisIssue, ...] = info("Issues for this epoch.", "Quality", default=())
 
 
     @model_validator(mode="after")
@@ -219,14 +219,14 @@ def measure_passive(sweep: Sweep, pulse: Epoch, settings: PassiveSettings) -> Pa
 
     response = window_slice(t, start, stop)
     if delta is not None and delta < 0 and not mv[response].size:
-        report(IssueCode.INSUFFICIENT_SAMPLES, "sag_min_mv", "No pulse samples.")
+        report(IssueCode.INSUFFICIENT_SAMPLES, "sag_min_mv", "No samples in the epoch.")
     if delta is not None and delta < 0 and mv[response].size:
         k = response.start + int(mv[response].argmin())
         values.update(sag_min_sample=k, sag_min_s=t[k], sag_min_mv=mv[k], sag_latency_s=t[k] - start)
         if k >= steady_window.start:
             report(IssueCode.MINIMUM_IN_STEADY_WINDOW, "sag_min_mv", "Minimum in steady window.", warning=True)
         if k == response.stop - 1:
-            report(IssueCode.WINDOW_EDGE, "sag_min_mv", "Minimum at final pulse sample.", warning=True)
+            report(IssueCode.WINDOW_EDGE, "sag_min_mv", "Minimum at the final sample of the epoch.", warning=True)
         if tail.size:
             values["sag_mv"] = tail.mean() - mv[k]
             if "baseline_mv" in values:

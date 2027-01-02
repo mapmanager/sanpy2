@@ -46,7 +46,7 @@ def _type_name(annotation: object, module: str | None = None) -> str:
 def _setting_default(field: FieldInfo) -> str:
     if field.is_required():
         return "Required"
-    return "Default settings" if field.default_factory is not None else str(field.default)
+    return f"{field.default_factory.__name__}()" if field.default_factory is not None else str(field.default)
 
 
 def settings_section(name: str) -> str:
@@ -63,7 +63,7 @@ def settings_section(name: str) -> str:
     specs = model.model_json_schema()["properties"]
     rows = [(f"`{key}`", _setting_default(field), specs[key]["units"], field.description)
             for key, field in model.model_fields.items() if key not in model.__base__.model_fields]
-    return f"{getdoc(model)}\n\n" + markdown_table(("Setting", "Default", "Units", "Description"), rows)
+    return f"{getdoc(model)}\n\n" + markdown_table(("Parameter", "Default", "Units", "Description"), rows)
 
 
 def issues_section() -> str:

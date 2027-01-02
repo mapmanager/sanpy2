@@ -138,7 +138,7 @@ plateaus using a default edge tolerance of 0.1 pA and minimum duration of
 Use `recording.epoch_table(role=["stim", "seal_test"])` for inspection and
 `sweep.epochs.by_role("stim")` for local lookup. A sweep can have no
 matching epoch. For repeated roles select the pulse by start time.
-See [passive measurements](native-analysis.md#passive-measurements).
+See [passive measurements](native-analysis.md#passive).
 
 ### Incomplete NWB responses
 
@@ -162,7 +162,7 @@ old runs whose exclusions disagree with the source.
 ## Analysis runtime
 
 [Scientific definitions](native-analysis.md) describe the measurements.
-[Settings](settings.md) lists the defaults, and `native_analysis/presets.py` holds
+[Detection parameters](detection-parameters.md) lists the defaults, and `native_analysis/presets.py` holds
 reusable configurations.
 
 Use `sanpy2.native_analysis.analyzer.analyze(recording, settings)` for an
@@ -669,7 +669,7 @@ the same generator when a full comparison is needed.
 - When changing a preset's parameter values, increment its JSON revision,
   test the new values and explain the change in the changelog. Previously
   saved runs retain their effective values.
-- Version the [native representation](native-zarr-layout.md#compatibility-history)
+- Version the [native representation](native-zarr-layout.md#check-the-version)
   separately. A calculation fix alone does not change the storage schema.
   A change in a column's definition or units does.
 

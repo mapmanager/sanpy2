@@ -13,10 +13,10 @@ if TYPE_CHECKING:
 
 
 def qc_browser(session: AnalysisSession, *, sweep_id: int | None = None) -> "VBox":
-    """View the baseline of each sweep in a notebook, and change where it is measured.
+    """View the QC windows of each sweep in a notebook, and edit the QcSettings.
 
     Args:
-        session: Recording and results to browse, as an
+        session: Session to browse, as an
             [AnalysisSession][sanpy2.native_analysis.analyzer.AnalysisSession].
             Measuring again changes the session.
         sweep_id: ID of the sweep to start on. The default is the first sweep.
