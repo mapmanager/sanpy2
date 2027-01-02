@@ -53,19 +53,20 @@ class _Identity(Model):
 
 
 class FileRow(FileResult):
-    """Link a recording's detection totals to one run.
+    """Count the sweeps and spikes detected in a recording, one row per recording.
 
-    The file table contains one such summary even when detection was disabled.
+    The row is present even when spike detection was not run.
     """
 
     run_id: str = AnalysisRun.model_fields["run_id"]
 
 
 class SweepRow(_Identity):
-    """Report detection status for each source sweep in a run.
+    """List every sweep of a recording, one row per sweep.
 
-    The sweep remains visible when it has no spike rows. Use detection_status to
-    distinguish a successful zero count from an unavailable count.
+    Use it to find sweeps without spikes, which have no rows in the spikes
+    table. The detection status tells a sweep with no spikes from one that
+    was not measured.
     """
 
     sweep_id: int = SweepResult.model_fields["sweep_id"]
@@ -74,10 +75,11 @@ class SweepRow(_Identity):
 
 
 class IssueRow(_Identity, AnalysisIssue):
-    """Locate a diagnostic after flattening the nested results of one run.
+    """List every problem found in a run, one row per problem.
 
-    The owner determines which sweep, epoch and spike identifiers apply.
-    The issue index is local to that owner and can repeat across results.
+    The columns are the fields of AnalysisIssue, plus the result it belongs to.
+    The owner says what kind of result that is, such as a spike or a sweep, and
+    so which identifiers apply. The issue index starts at zero for each result.
     """
 
     owner: Literal["run", "sweep", "spike", "passive", "qc", "fi", "fi_step"] = info("Object reporting this issue.", "Identity")
@@ -88,20 +90,21 @@ class IssueRow(_Identity, AnalysisIssue):
 
 
 # Retain the authoritative units, groups and plotting coordinates.
-def _measurement_row(name: str, model: type[Model], *, per_sweep: bool = True) -> type[Model]:
+def _measurement_row(name: str, model: type[Model], purpose: str, *, per_sweep: bool = True) -> type[Model]:
     """Reuse scientific schema fields, placing nested diagnostics in their own table."""
     fields = {"sweep_id": (int, SweepResult.model_fields["sweep_id"])} if per_sweep else {}
     fields.update({key: (field.annotation, field) for key, field in model.model_fields.items() if key != "issues"})
     scope = "recording, run and sweep" if per_sweep else "recording and run"
-    doc = f"One {model.__name__} with {scope} identifiers. See IssueRow for diagnostics."
+    doc = (f"{purpose}\n\nThe columns are the fields of {model.__name__}, plus the {scope} they belong to.\n"
+           "Problems with a measurement are listed in the issues table.")
     return create_model(name, __base__=_Identity, __doc__=doc, **fields)
 
 
-SpikeRow = _measurement_row("SpikeRow", RecordedSpike)
-PassiveRow = _measurement_row("PassiveRow", PassiveResult)
-QcRow = _measurement_row("QcRow", QcResult)
-FiStepRow = _measurement_row("FiStepRow", FiStepResult)
-FiRow = _measurement_row("FiRow", FiResult, per_sweep=False)
+SpikeRow = _measurement_row("SpikeRow", RecordedSpike, "List every detected spike, one row per spike.")
+PassiveRow = _measurement_row("PassiveRow", PassiveResult, "List the passive measurements, one row per seal-test or stimulus pulse.")
+QcRow = _measurement_row("QcRow", QcResult, "List the baseline checks, one row per sweep.")
+FiStepRow = _measurement_row("FiStepRow", FiStepResult, "List the firing during each current step, one row per sweep.")
+FiRow = _measurement_row("FiRow", FiResult, "Summarize firing versus current, one row per recording.", per_sweep=False)
 ROW_MODELS = {"fi": FiRow, "fi_steps": FiStepRow, "qc": QcRow,
               "file": FileRow, "sweeps": SweepRow, "spikes": SpikeRow, "passive": PassiveRow, "issues": IssueRow}
 

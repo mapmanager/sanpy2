@@ -5,12 +5,19 @@ from sanpy2.native_analysis.schema import feature_info as info
 
 
 class DetectionParameters(FilterSettings):
-    """Configure spike detection and waveform measurements for one pass.
+    """Choose what counts as a spike and how far to search for its features.
 
-    Detection and feature extraction share the same analysis voltage.
-    The derivative crossing and peak criteria select events. The fast AHP
-    windows bound later measurements relative to each peak. AnalysisSettings
-    retains these parameters separately from passive filter settings.
+    SanPy2 looks for a fast rise in voltage (dV/dt), then accepts the event if
+    its peak is high enough, tall enough and not too close to another spike.
+    Change these settings when real spikes are missed or noise is accepted.
+
+    The optional filter is applied first and affects both detection and
+    measurements. The trough and fast AHP windows set how far after the peak
+    to search. They do not change which spikes are accepted.
+
+    Pass these settings to AnalysisSession.analyze_spikes(), or as detection
+    in AnalysisSettings. Results appear in the spikes table. Firing versus
+    current and stimulus passive measurements depend on the detected spikes.
     """
 
     dvdt_threshold: float = info(

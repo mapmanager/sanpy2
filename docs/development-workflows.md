@@ -147,12 +147,10 @@ Discovery lists matching paths before the example opens each entry.
 
 ```bash
 uv run python examples/inspect_recordings.py
-uv run python scripts/generate_schema_docs.py > docs/schema-reference.md
 ```
 
-Generate schema tables from the Pydantic models when building documentation.
-The generator reports required fields, literal defaults, and runtime-generated
-defaults without invoking factories. Avoid editing generated tables by hand.
+The site build writes the [schema reference](schema-reference.md). See
+[tables from the source code](documentation-site.md#show-tables-from-the-source-code).
 
 Run narrative examples against small, generated fixtures in pytest. Assert
 important behavior and selected output rather than snapshotting the whole
@@ -561,17 +559,3 @@ single and stacked views. Counts always cover the full sweep.
 ## Build the documentation site
 
 See [Run the documentation site](documentation-site.md).
-
-## Regenerate issue definitions
-
-`issue_table()` lists general definitions. The run's issues table contains
-the individual occurrences, affected features and explanations. Regenerate
-the [published reference](native-issues.md) from the repository root.
-
-```python
-from pathlib import Path
-from sanpy2.native_analysis.issues import issue_table
-from sanpy2.native_analysis.reference import write_reference
-
-write_reference(Path("docs/native-issues.md"), issue_table())
-```

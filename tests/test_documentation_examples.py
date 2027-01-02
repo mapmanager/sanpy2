@@ -1,9 +1,7 @@
-"""Exercise runnable API examples and generated schema documentation."""
+"""Exercise runnable API examples."""
 
 from pathlib import Path
 import runpy
-import subprocess
-import sys
 
 import numpy as np
 from pyabf.abfWriter import writeABF1
@@ -28,27 +26,6 @@ def test_inspect_recordings_example(tmp_path: Path, capsys) -> None:
     inspect(tmp_path, 1)
     nested = capsys.readouterr().out
     assert "2 recording file(s)" in nested and "nested/child.abf" in nested
-
-
-def test_generate_schema_docs() -> None:
-    """Emit required, nullable, and generated defaults with schema metadata."""
-    result = subprocess.run(
-        [sys.executable, str(_ROOT / "scripts/generate_schema_docs.py")],
-        check=True, capture_output=True, text=True,
-    )
-    assert "## DetectionParameters" in result.stdout
-    assert "## AnalysisSettings" in result.stdout
-    for name in ("AnalysisRun", "AnalysisIssue", "StepProvenance", "SpikeRow", "FiRow", "QcRow"):
-        assert f"## {name}\n" in result.stdout
-    assert "| Description | Type |" in result.stdout
-    assert "## SagSettings" not in result.stdout
-    assert "| Default | Units | Axis label | Category | Visible by default | Description |" in result.stdout
-    assert "Generated from the Pydantic models on " in result.stdout
-    assert " UTC." in result.stdout
-    assert "SanPy2 package version `" in result.stdout
-    assert "| dvdt_threshold | 10 | mV/ms | — | Detection |" in result.stdout
-    assert "| sag_mv | null | mV | Sag | Passive |" in result.stdout
-    assert "| run_id | Generated at runtime |" in result.stdout
 
 
 def test_inspect_recordings_reports_file_error_and_continues(tmp_path: Path, capsys) -> None:

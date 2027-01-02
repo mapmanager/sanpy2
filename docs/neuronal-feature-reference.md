@@ -1,18 +1,6 @@
-# Neuronal feature survey
+# How SanPy2's measurements compare with published methods
 
-Historical comparison with [Allen IPFX](https://github.com/AllenInstitute/ipfx) 2.1.2, used to choose SanPy2's first features. For current SanPy2 measurements see the [native schema reference](schema-reference.md).
-
-| Scope | IPFX provides beyond the rows at the time of the survey | Recommended additions |
-| --- | --- | --- |
-| Spike | Sample indices, timestamps, and voltages for landmarks; stimulus current where available; fast/slow trough and ADP landmarks; ISI type; upstroke/downstroke ratio | Add threshold and peak sample indices, trough time, and times and voltages for upstroke/downstroke extrema first. Fast/slow trough, ADP, and other IPFX landmarks are captured with nullable sample, time, voltage, and current fields where available. Current is reported only when the command and voltage share sample timestamps. The derivative ratio is reproducible from existing derivatives. |
-| Sweep | Median ISI, ISI CV, and ISI-based adaptation; optional baseline, peak deflection, sag, pause, burst, and delay | Add median ISI and ISI CV with explicit window, clipping, and insufficient-interval rules. Persist selected-window start/stop and first-spike latency within that window. Model baseline, extremum, and steady-state potentials as explicit measurements with source windows before deriving sag, resistance, or tau. |
-| File or recording | Long-square aggregation includes representative sweeps, baseline, sag, resistance, and tau | Keep run-wide outcome counts separate from per-recording physiology. Add maximum firing rate with its contributing sweep and window, and link rheobase first-spike measurements to the actual spike row. Preserve exact f–I fit inputs. Add subthreshold metrics only with an explicit measurement definition and traceable source sweeps. |
-
-A source row should identify the recording, sweep, and spike as appropriate. Local identifiers can repeat across recordings in a file. Keep the effective parameters per analyzed recording and preserve sweep-relative time and the mapping to time-series samples.
-
-## How SanPy2's measurements compare with published methods
-
-**What is the purpose of this section?** To show where the same name means a
+**What is the purpose of this page?** To show where the same name means a
 different measurement, so you know which values you can compare.
 
 **What are we comparing?** The definitions used by three programs, not their
@@ -47,7 +35,7 @@ with a paper or with results from another program.
 | Adaptation | First divided by second, and by last, instantaneous frequency in each step | Average relative change between successive intervals | Spikes in the second half of the step divided by the first half, at the step with the most spikes |
 
 IPFX values are its defaults. SanPy2's can be changed in the
-[presets](native-presets.md), and each saved analysis records the settings it used.
+[settings](settings.md), and each saved analysis records the settings it used.
 
 To see SanPy2 and IPFX mark the same spikes, open the
 [comparison notebook](../examples/notebooks/comparison/native_vs_ipfx.ipynb).

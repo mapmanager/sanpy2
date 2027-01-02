@@ -6,7 +6,6 @@ from typing import Literal, Self
 import pandas as pd
 from pydantic import model_validator
 
-from sanpy2.native_analysis.reference import write_reference
 from sanpy2.native_analysis.parameters import DetectionParameters
 from sanpy2.native_analysis.settings import FiSettings, PassiveSettings, QcSettings
 from sanpy2.schema import Model, field_info as info
@@ -97,15 +96,3 @@ def preset_table(family: Family, *user_presets: Preset) -> pd.DataFrame:
         data[key] = pd.Series([getattr(preset.settings, name) for name in fields], dtype=object)
     data["description"] = [f["description"] for f in fields.values()]
     return pd.DataFrame(data)
-
-
-def write_preset_table(path: Path, family: Family, *user_presets: Preset) -> None:
-    """Write the runtime comparison as Markdown without optional dependencies.
-
-    Args:
-        path: Output Markdown file.
-        family: Preset family to inspect.
-        *user_presets: Optional user presets from the same family.
-    """
-    frame = preset_table(family, *user_presets)
-    write_reference(path, frame)

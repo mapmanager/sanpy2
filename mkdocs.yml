@@ -31,7 +31,7 @@ extra_css:
 
 # Use README.md as the home page and repair links that leave docs/.
 hooks:
-  - scripts/docs_hooks.py
+  - scripts/docs/docs_hooks.py
 
 plugins:
   - search
@@ -92,15 +92,9 @@ nav:
       - Compare with Allen IPFX: notebooks/comparison/native_vs_ipfx.ipynb
   - Measurements:
       - How each is calculated: native-analysis.md
-      - Settings and presets:
-          - native-presets.md
-          - Spikes: presets/spikes.md
-          - f–I: presets/fi.md
-          - Seal test: presets/seal_test.md
-          - Stimulus: presets/stim.md
-          - Baseline checks: presets/qc.md
+      - Settings: settings.md
       - Issue codes: native-issues.md
-      - Neuronal features: neuronal-feature-reference.md
+      - Comparison with other methods: neuronal-feature-reference.md
       - Cardiac features: cardiac-feature-reference.md
   - Developers:
       - Workflows: development-workflows.md

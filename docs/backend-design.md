@@ -162,7 +162,8 @@ old runs whose exclusions disagree with the source.
 ## Analysis runtime
 
 [Scientific definitions](native-analysis.md) describe the measurements.
-[Preset tables](native-presets.md) describe reusable configurations.
+[Settings](settings.md) lists the defaults, and `native_analysis/presets.py` holds
+reusable configurations.
 
 Use `sanpy2.native_analysis.analyzer.analyze(recording, settings)` for an
 in-memory run. Omitting settings uses native detection defaults.

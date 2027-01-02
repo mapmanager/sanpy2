@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("mkdocs")
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts/docs"))
 
 from docs_hooks import SELF_LINK, clean_output, site_link  # noqa: E402
 
@@ -18,7 +18,7 @@ REPO = "https://github.com/mapmanager/sanpy2"
     ("README.md", "index.md", "docs/analysis-guide.md", "analysis-guide.md"),
     ("README.md", "index.md", "examples/notebooks/README.md", "notebooks/README.md"),
     ("README.md", "index.md", "CHANGELOG.md", f"{REPO}/blob/main/CHANGELOG.md"),
-    ("docs/presets/qc.md", "presets/qc.md", "../native-issues.md", "../native-issues.md"),
+    ("docs/settings.md", "settings.md", "native-issues.md", "native-issues.md"),
     ("docs/native-analysis.md", "native-analysis.md", "../examples/notebooks/plotting.ipynb",
      "notebooks/plotting.ipynb"),
     ("docs/native-analysis.md", "native-analysis.md", "missing.md", "missing.md"),

@@ -18,14 +18,21 @@ def passive_slot(role: PassiveRole) -> str:
 
 
 class PassiveSettings(FilterSettings):
-    """Select one square pulse per sweep for passive analysis.
+    """Choose where to measure the passive response to a current step.
 
-    Resolve the role on each sweep, using pulse_start_s to distinguish
-    repeated pulses. Fit offsets are relative to pulse onset. Each role
-    filters the sweep independently of spike detection.
+    Each measured pulse gives the baseline and steady voltage, input
+    resistance, membrane time constant (tau) and sag. Change the windows when
+    they include a transient, or when the tau fit covers too much or too
+    little of the charging curve.
 
-    Seal tests can run first. A stimulus requires successful detection
-    and no spike thresholds inside the selected epoch.
+    The role selects the pulse. Use seal_test for the small test pulse, which
+    can be measured on its own. Use stim for the main current step, which
+    requires spike detection first and is measured only when it contains no
+    spikes. Give pulse_start_s when a sweep has several pulses with that role.
+
+    Pass these settings to AnalysisSession.analyze_passive(), or as seal_test
+    or stim_passive in AnalysisSettings. Each role keeps its own settings and
+    filter. Results for both roles appear in the passive table.
     """
 
     role: PassiveRole = info("Pulse role resolved on each sweep.", "Passive")
@@ -52,7 +59,11 @@ class PassiveSettings(FilterSettings):
 
 
 class SealTestSettings(PassiveSettings):
-    """Constrain the shared passive controls to independent seal-test pulses."""
+    """Choose where to measure the passive response to a seal-test pulse.
+
+    These are PassiveSettings with the role fixed to seal_test. Use them for
+    a form or script that should never select the main stimulus.
+    """
 
     role: Literal["seal_test"] = info(
         "Only seal-test epochs are eligible.", "Passive", default="seal_test",
@@ -61,12 +72,20 @@ class SealTestSettings(PassiveSettings):
 
 
 class QcSettings(Model):
-    """Choose two raw voltage windows for sweep QC.
+    """Choose the two baseline windows used to check a sweep's stability.
 
-    Offsets move the windows earlier from their respective baseline ends.
-    For unannotated sweeps the pre offset instead advances from sweep start
-    and the post offset counts back from sweep end. These settings define
-    measurements only. They impose no acceptance thresholds.
+    SanPy2 measures the raw voltage before and after the stimulus, then
+    reports the noise and drift in each window and the change between them.
+    Change the windows when a baseline is short or includes a transient.
+
+    By default the windows end where the first and last baselines end.
+    Increasing an offset moves its window earlier. Without labeled baselines,
+    the windows start at the two edges of the sweep and an offset moves them
+    inward.
+
+    Pass these settings to AnalysisSession.analyze_qc(), or as qc in
+    AnalysisSettings. Spike detection is not required. Results appear in the
+    qc table. SanPy2 reports these values but never accepts or rejects a sweep.
     """
 
     pre_window_ms: float = info("Duration of the initial baseline sample.", "QC", "ms", default=100, gt=0)
@@ -77,12 +96,20 @@ class QcSettings(Model):
 
 
 class FiSettings(Model):
-    """Select the stimulus and current range for a recording's FI fit.
+    """Choose which currents to include in the firing versus current (f-I) fit.
 
-    Use pulse_start_s to disambiguate repeated stimulus epochs. Each
-    distinct current increment contributes one mean rate with equal weight.
-    The default range starts at observed rheobase. Explicit bounds change
-    the regression range while preserving the full-curve checks.
+    SanPy2 counts the spikes during each current step, averages the rate at
+    each distinct current, then fits a straight line. Change the current range
+    when the fit should leave out part of the curve, such as the currents
+    where firing levels off.
+
+    By default the fit starts at the lowest positive current that produced a
+    spike and includes every higher current. Changing the range changes only
+    the fit. Give pulse_start_s when sweeps contain several stimulus pulses.
+
+    Pass these settings to AnalysisSession.analyze_fi(), or as fi in
+    AnalysisSettings. Spike detection must run first. The rate for each step
+    appears in the fi_steps table, and the fit in the fi table.
     """
 
     pulse_start_s: float | None = info("Optional onset for repeated stimulus pulses.", "FI", "s", default=None, ge=0)
@@ -100,14 +127,17 @@ class FiSettings(Model):
 
 
 class AnalysisSettings(Model):
-    """Select the steps to run and retain their effective settings.
+    """Choose which measurements to run on a recording.
 
-    A direct analyze() call defaults to spike detection alone. None disables
-    a step. FI and stimulus passive analysis require detection. QC and seal
-    tests can run independently, including with detection=None.
+    Each field holds the settings for one measurement, or None to skip it.
+    By default only spike detection runs. AnalysisSettings.all_steps() turns
+    on every measurement with its default settings. Firing versus current and
+    stimulus passive measurements require spike detection. Baseline checks
+    and seal tests can run without it.
 
-    Each passive role has separate filter and window settings. A request
-    applies across the recording, but a sweep may lack the selected pulse.
+    Pass these settings to analyze() for one recording, or to
+    CollectionAnalyzer for a folder. They apply to every sweep. Each run saves
+    a copy, so you can always see which settings produced a result.
     """
 
     detection: DetectionParameters | None = info("Trace settings, or None to skip detection.", "Detection", default_factory=DetectionParameters)

@@ -6,6 +6,11 @@
 The `species` and `accept` columns changed the stored tables and metadata. Older
 files do not open, and `reset_column_defaults()` does not convert them.
 
+- Explain the purpose of each setting, issue code and data model in its docstring,
+  which the documentation now shows above each table. The site builds these tables
+  from the source code. Remove presets.write_preset_table and the
+  native_analysis.reference module, which only wrote documentation files.
+
 - Write identical NWB files for an unchanged recording, so that uploads can skip
   them. The identifier and object IDs are derived from the contents, and the
   creation date comes from the source file. The SanPy2 commit that read a recording

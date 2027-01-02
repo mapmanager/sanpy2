@@ -1,8 +1,8 @@
-"""Validate native preset discovery, JSON reuse and human-readable tables."""
+"""Validate native preset discovery, JSON reuse and comparison tables."""
 
 import pytest
 
-from sanpy2.native_analysis.presets import BUILTINS, Preset, get_preset, preset_table, write_preset_table
+from sanpy2.native_analysis.presets import BUILTINS, Preset, get_preset, preset_table
 from sanpy2.native_analysis.settings import PassiveSettings
 
 
@@ -16,8 +16,7 @@ def test_presets(tmp_path) -> None:
     frame = preset_table("seal_test", custom).set_index("parameter")
     assert frame.loc["tau_stop_ms", "CG562 v1"] == 50
     assert frame.loc["tau_stop_ms", "units"] == "ms"
-    write_preset_table(tmp_path / "spikes.md", "spikes")
-    assert "slow v1" in (tmp_path / "spikes.md").read_text()
+    assert "slow v1" in preset_table("spikes")
     with pytest.raises(ValueError):
         Preset(family="stim", name="bad", settings=custom.settings)
 

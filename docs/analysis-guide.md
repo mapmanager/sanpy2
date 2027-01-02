@@ -60,7 +60,7 @@ Read the latest curve in `session.run.fi` and individual responses in
 `session.run.to_tables().fi_steps`. The first spike in a sweep has no ISI.
 Within each stimulus the first instantaneous frequency appears at the
 second spike. See the [measurement definitions](native-analysis.md#fi-analysis)
-and [fit parameters](presets/fi.md).
+and [fit settings](settings.md#firing-versus-current).
 
 ## Compare raw voltage before and after stimulation
 
@@ -83,7 +83,7 @@ qc_browser(session)
 Choose **Zoom to pre** or **Zoom to post**. Dashed lines show mean voltage
 and solid lines show the fitted slope. Select **Analyze QC** to apply
 edited windows. Read the latest measurements with `session.run.to_tables().qc`.
-See [QC settings](presets/qc.md) and [issue codes](native-issues.md).
+See [QC settings](settings.md#baseline-checks) and [issue codes](native-issues.md).
 
 ## Inspect passive responses
 
@@ -117,7 +117,7 @@ passive_browser(session)
 
 Use `session.run.to_tables().passive` after changing controls. A new
 spike pass clears stimulus passive results and preserves seal tests.
-See the [preset tables](native-presets.md) for defaults, units and user JSON files.
+See [Settings](settings.md) for defaults and units.
 
 ## Analyze a folder and review before saving
 

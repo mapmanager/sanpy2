@@ -3,6 +3,7 @@
 The home page is README.md and the notebooks live in examples/notebooks. Their
 links, and links from docs/ to other files, work on GitHub. These hooks point
 the same links at the matching page of the site, or at GitHub when there is none.
+They also write the tables that come from the source code.
 """
 
 import os
@@ -14,7 +15,9 @@ from mkdocs.config.defaults import MkDocsConfig
 from mkdocs.structure.files import File, Files
 from mkdocs.structure.pages import Page
 
-ROOT = Path(__file__).resolve().parents[1]
+from reference_tables import insert_tables
+
+ROOT = Path(__file__).resolve().parents[2]
 NOTEBOOKS = "notebooks"
 LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)#\s]+)(#[^)\s]*)?\)")
 
@@ -67,9 +70,10 @@ def on_files(files: Files, config: MkDocsConfig) -> Files:
 
 
 def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, **_: object) -> str:
-    """Point links at site pages or GitHub, and drop the home page's link to itself."""
+    """Insert generated tables, repair links, and drop the home page's link to itself."""
     if page.file.src_uri == "index.md":
         markdown = SELF_LINK.sub("", markdown)
+    markdown = insert_tables(markdown)
     source = Path(page.file.abs_src_path)
     repo_url = config.repo_url.rstrip("/")
     return LINK.sub(lambda match: "](" + site_link(match[1], source, page.file.src_uri, repo_url)

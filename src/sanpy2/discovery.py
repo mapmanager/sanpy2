@@ -19,7 +19,12 @@ DEFAULT_WAVEFORM_BACKEND: WaveformBackend = "nwb"
 
 
 class BatchReportRow(Model):
-    """Report one attempted group or a source failure, including unsuccessful jobs."""
+    """Report what happened to one recording when a folder was analyzed.
+
+    Every recording gets a row, including those that could not be opened, so
+    use this table to find failures. The batch status says whether the job
+    finished. The detection counts say how many sweeps were measured.
+    """
 
     detection_coverage: DetectionCoverage = field_info("Detection coverage independent of storage.", "Analysis")
     entry: str = field_info("Source catalog entry.", "Source")
@@ -65,9 +70,11 @@ type TableName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
 
 
 class CollectionIndex(_Index):
-    """Open the collection table for browsing or the batch report for job diagnostics.
+    """Describe the sanpy2.json file at the top of a saved collection.
 
-    Table names are restricted because SanPy2 builds file paths from them.
+    A viewer reads this file first. It lists every table in the collection and
+    where to find it. Table names are restricted because SanPy2 builds file
+    paths from them.
     """
 
     kind: Literal["collection"] = "collection"
@@ -76,28 +83,40 @@ class CollectionIndex(_Index):
 
 
 class NwbSeriesLink(Model):
-    """Identify a complete series in the generated recording.nwb."""
+    """Name one voltage or current series in the saved NWB file.
+
+    The sample count lets a reader confirm that it found the right series.
+    """
 
     name: str = Field(min_length=1)
     sample_count: int = Field(gt=0)
 
 
 class NwbWaveformLink(Model):
-    """Locate the exported acquisition and optional stimulus for one sweep."""
+    """Link one sweep to its voltage and current in the saved NWB file.
+
+    The command is empty when the recording has no stimulus current.
+    """
 
     response: NwbSeriesLink
     command: NwbSeriesLink | None
 
 
 class ArrayLink(Model):
-    """A one-dimensional Zarr array and its physical unit."""
+    """Link to one saved signal, such as a sweep's voltage, and give its unit.
+
+    These links are used when waveforms are saved as Zarr arrays.
+    """
 
     path: str
     units: str
 
 
 class SweepIndex(Model):
-    """Locate a sweep's group metadata and available signal arrays."""
+    """Locate the saved data for one sweep.
+
+    The arrays are empty when the waveforms are in an NWB file.
+    """
 
     sweep_id: int
     attributes_path: str
@@ -105,7 +124,10 @@ class SweepIndex(Model):
 
 
 class RunIndex(Model):
-    """Locate run attributes, settings schemas and result tables."""
+    """Locate the saved settings and result tables of one analysis run.
+
+    A recording can keep several runs, for example with different settings.
+    """
 
     run_id: str
     results_schema_version: int
@@ -115,7 +137,11 @@ class RunIndex(Model):
 
 
 class RecordingIndex(_Index):
-    """Locate recording and sweep attributes, arrays and all published runs."""
+    """Describe the sanpy2.json file at the top of one saved recording.
+
+    It tells a reader where to find the metadata, the waveforms of every sweep
+    and the results of every saved run. The collection table links here.
+    """
 
     kind: Literal["recording"] = "recording"
     schema_path: str = "sanpy2/schemas/recording/recording_index.json"

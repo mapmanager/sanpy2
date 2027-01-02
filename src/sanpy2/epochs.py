@@ -36,7 +36,15 @@ class EpochRole(StrEnum):
 
 
 class Epoch(Model):
-    """Describe a half-open stimulus interval on a sweep-relative time axis."""
+    """Describe one part of a sweep, such as the baseline or the current step.
+
+    Measurements use the role to find the part they need. For example, firing
+    rate is measured in the stim epoch and resting voltage in the baseline
+    before it. Times start at zero for each sweep. The start is included and
+    the stop is not, so adjacent epochs never share a sample.
+
+    The source fields keep what the original file reported.
+    """
 
     epoch_id: int = field_info("Epoch identifier within the sweep.", "Identity", ge=0)
     start_s: float = field_info("Inclusive start time.", "Timing", "s", "Time (s)", ge=0)
@@ -74,7 +82,11 @@ class Epoch(Model):
 
 
 class EpochTable(Model):
-    """Store ordered, nonoverlapping sweep epochs and resolve time membership."""
+    """List the epochs of one sweep in time order, without overlaps.
+
+    Use it to find the epoch at a given time, the epochs with a given role or
+    the baseline before a pulse. Each spike is assigned to an epoch this way.
+    """
 
     epochs: tuple[Epoch, ...] = field_info("Ordered intervals for one sweep.", "Timing", default=())
 

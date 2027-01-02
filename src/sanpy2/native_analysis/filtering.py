@@ -16,16 +16,24 @@ from sanpy2.recording import Trace
 
 
 class FilterSettings(Model):
-    """Configure voltage preprocessing for a complete sweep.
+    """Choose whether to smooth the voltage before measuring it.
 
-    DetectionParameters and PassiveSettings inherit these controls and
-    choose filters independently. Filtering is off by default. Median
-    windows count samples. The Butterworth cutoff is checked against the
-    sweep sampling rate when filter_voltage() runs.
+    Filtering is off by default, so measurements use the recorded voltage.
+    Turn it on when noise creates false spikes or unstable measurements. A
+    filter also changes the shape of fast events, so compare the filtered and
+    raw voltage before relying on spike widths or dV/dt.
+
+    Only the settings of the selected filter are used. The median filter
+    counts samples. The Butterworth cutoff must be below half the sampling
+    rate. The saved recording is never changed.
+
+    These settings are part of both DetectionParameters and PassiveSettings.
+    Spike detection, seal tests and stimulus responses are each filtered
+    independently. Baseline checks always use the raw voltage.
     """
 
     filter_method: Literal["none", "median", "butterworth"] = info(
-        "Voltage preprocessing for both detection and measurement.", "filter", default="none")
+        "Filter applied to the voltage: none, median or butterworth.", "filter", default="none")
     median_filter_points: int = info(
         "Odd median window length.", "filter", "samples", default=3, gt=0, title="Median filter window")
     lowpass_hz: float = info(

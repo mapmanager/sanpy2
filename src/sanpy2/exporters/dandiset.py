@@ -28,7 +28,10 @@ DANDI_TOOL = "dandi==0.86.0"
 
 
 class Contributor(Model):
-    """DANDI attribution. Preserve additional standard fields such as affiliations."""
+    """Credit one person or organization in an exported Dandiset.
+
+    Additional DANDI fields, such as affiliations, are kept as supplied.
+    """
 
     model_config = ConfigDict(extra="allow")
     name: str = field_info("Person or organization credited.", "Attribution", pattern=r"\S")
@@ -39,11 +42,14 @@ class Contributor(Model):
 
 
 class DandisetExportConfig(Model):
-    """Local dataset description. Supply investigator-approved attribution and rights.
+    """Describe a Dandiset to create from your recordings.
+
+    Supply the title, license and credits that the investigators approved.
+    SanPy2 writes them to the exported dataset but does not upload anything.
 
     Each recording supplies its own subject fields and acquisition time. A shared
     species may fill missing experimental metadata without changing the recording.
-    Leave identifier unset for a new derivative, even when the source has an ID.
+    Leave identifier unset for a new dataset, even when the source has an ID.
     """
 
     name: str = field_info("Dataset title.", "Dataset", pattern=r"\S")

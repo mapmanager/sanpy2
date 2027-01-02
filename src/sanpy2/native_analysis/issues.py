@@ -13,7 +13,18 @@ Boundary = Literal["next_onset", "sweep_end", "measurement_window"]
 
 
 class IssueCode(StrEnum):
-    """Stable reasons for incomplete measurements and review warnings."""
+    """Name the reason a measurement is missing or needs review.
+
+    SanPy2 keeps every measurement it can make. When one fails or looks
+    doubtful, it records an issue instead of stopping the analysis. For
+    example, a spike without a clear fast AHP still has a peak and a width.
+
+    Find issues in the issues table of a run or a collection. The code is the
+    same for every recording, so use it to count or filter issues. Each row
+    also names the affected measurement and explains what happened. An error
+    means the measurement could not be made. A warning marks something to
+    review, and the value may still be present.
+    """
 
     MISSING_RISING_CROSSING = auto()
     MISSING_FALLING_CROSSING = auto()
@@ -48,15 +59,16 @@ class IssueCode(StrEnum):
 
 
 class AnalysisIssue(Model):
-    """Record one diagnostic on the result that encountered it.
+    """Explain why one measurement is missing or needs review.
 
-    IssueCode gives the shared definition. The description explains this
-    occurrence, including relevant search limits or missing prerequisites.
-    For example, a missing fast AHP can prevent its half-width measurement.
+    The code names the general reason, as defined by IssueCode. The feature
+    names the affected measurement, and the description explains what happened
+    this time. For example, a missing fast AHP prevents its half-width.
 
-    Errors identify failed operations. Warnings flag conditions for review.
-    Keep independently measured values and inspect the owning result for
-    context. IssueRow carries that ownership into the issues table.
+    An error means the measurement could not be made. A warning marks
+    something to review, and the value may still be present. Measurements that
+    do not depend on it are kept.
+    In the issues table, IssueRow adds the sweep, epoch and spike.
     """
 
     code: IssueCode = field_info("Stable machine-readable reason.", "Issue")

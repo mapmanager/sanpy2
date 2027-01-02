@@ -10,8 +10,6 @@ from sanpy2.epochs import Epoch, EpochTable
 from sanpy2.native import NativeStore
 from sanpy2.native_analysis.analyzer import AnalysisSession, analyze, analyze_qc
 from sanpy2.native_analysis.issues import IssueCode, issue_table
-from sanpy2.native_analysis.presets import write_preset_table
-from sanpy2.native_analysis.reference import write_reference
 from sanpy2.native_analysis.settings import AnalysisSettings, PassiveSettings, QcSettings
 from sanpy2.recording import Recording, SourceProvenance, Sweep, Trace
 
@@ -90,16 +88,9 @@ def test_rerun_and_persistence(recording, tmp_path):
         assert store.read_run(snapshot.run_id) == snapshot
 
 
-def test_definitions(tmp_path):
-    """Every enum member has a published reference entry."""
-    frame = issue_table()
-    assert frame.code.tolist() == [c.value for c in IssueCode]
-    docs = Path(__file__).resolve().parents[2] / "docs"
-    output = tmp_path / "table.md"
-    write_reference(output, frame)
-    assert output.read_text() == (docs / "native-issues.md").read_text()
-    write_preset_table(output, "qc")
-    assert output.read_text() == (docs / "presets/qc.md").read_text()
+def test_definitions():
+    """Every enum member has a reference entry."""
+    assert issue_table().code.tolist() == [c.value for c in IssueCode]
 
 
 def test_qc_widget(recording, monkeypatch):

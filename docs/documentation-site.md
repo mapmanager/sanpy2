@@ -40,8 +40,16 @@ uv run --locked --extra gui --extra ipfx --group docs mkdocs build --strict
 - Add the file to `nav` in `mkdocs.yml`. The home page is `README.md`.
 - Give a notebook cell that opens an interactive browser the `browser` tag. Its
   buttons need a running Python, so the site shows only its code.
-- Link to files as usual. [docs_hooks.py](../scripts/docs_hooks.py) points links
+- Link to files as usual. [docs_hooks.py](../scripts/docs/docs_hooks.py) points links
   to files outside `docs/` at their page, or at GitHub when they have none.
+
+## Show tables from the source code
+
+The [settings](settings.md), [issue codes](native-issues.md) and
+[schema reference](schema-reference.md) show class docstrings and tables that are
+written during the build. To change one, edit the class in `src/`, then restart
+`mkdocs serve`. To add one, put a marker on its own line, as described in
+[reference_tables.py](../scripts/docs/reference_tables.py).
 
 ## Publish
 

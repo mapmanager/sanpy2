@@ -57,7 +57,10 @@ class ExperimentalMetadata(Model):
 
 
 class DandiSource(Model):
-    """Retain known Dandiset identity and the asset's relative path."""
+    """Identify the DANDI file that a recording came from.
+
+    It lets you trace a recording back to the published Dandiset.
+    """
 
     dandiset_id: str | None = field_info("Dandiset identifier.", "Source", default=None)
     version: str | None = field_info("Known Dandiset version.", "Source", default=None)
@@ -67,7 +70,11 @@ class DandiSource(Model):
 
 
 class SourceProvenance(Model, title="Source provenance"):
-    """Retain the original ingest location independently of native storage."""
+    """Record which file a recording came from and when SanPy2 read it.
+
+    These values stay with the recording after it is saved in a collection,
+    even if the collection or the original file moves.
+    """
 
     locator: str = field_info("Original absolute path or stable URL.", "Source")
     format: str = field_info("Original recording format.", "Source")
@@ -134,7 +141,12 @@ class AcquisitionMetadata(Model, title="Acquisition metadata"):
 
 
 class SweepAcquisition(Model):
-    """Place a sweep on the acquisition clock and retain amplifier settings."""
+    """Keep the timing and amplifier settings reported for one sweep.
+
+    The origin places the sweep within the recording session. Missing values
+    mean the source file did not report them. They are used when exporting to
+    NWB and do not change measurements.
+    """
 
     origin_s: float | None = field_info("Time of sweep zero from the timestamp reference.", "Timing", "s", default=None)
     izero: bool = field_info("Explicit zero-current clamp mode, independent of command availability.", "Hardware", default=False)
@@ -158,7 +170,12 @@ class SweepAcquisition(Model):
 
 
 class NwbCurrentCalibration(Model):
-    """Record how an NWB stimulus series was converted to runtime pA."""
+    """Record how the current in an NWB file was converted to pA.
+
+    Some files declare the wrong unit for the stimulus. These fields keep the
+    declared values beside the scale SanPy2 used, so the conversion can be
+    checked.
+    """
 
     series_name: str
     declared_unit: str
@@ -170,7 +187,11 @@ class NwbCurrentCalibration(Model):
 
 
 class LoaderIssue(Model):
-    """Explain a source defect that excludes a sweep from measurement."""
+    """Explain why a sweep was left out of the analysis when it was loaded.
+
+    The sweep can still be viewed. It has no measurements, and its spike count
+    is missing rather than zero.
+    """
 
     code: Literal["truncated_voltage_response"] = "truncated_voltage_response"
     severity: Literal["error"] = "error"
@@ -178,7 +199,11 @@ class LoaderIssue(Model):
 
 
 class NwbSweepSource(Model):
-    """Locate voltage samples and their original NWB session time."""
+    """Locate one sweep inside its original NWB file.
+
+    SanPy2 uses these names and sample positions to trace a saved sweep back
+    to the source series.
+    """
 
     file_identifier: str
     electrode_id: str
@@ -338,7 +363,12 @@ class _RecordingSummary(ExperimentalMetadata):
 
 
 class SavedRecordingRow(_RecordingSummary):
-    """Link a recording to its store and optional selected analysis."""
+    """Describe one recording in a saved collection.
+
+    These are the rows of the collection table that a viewer lists first.
+    Each row holds the recording's labels and a summary of its selected
+    analysis, if it has one. The discovery path leads to the saved recording.
+    """
 
     recording_id: str = field_info("Unique recording in this collection.", "Source",
                                    gui_visible_by_default=False, min_length=1, pattern=r"\S")
@@ -368,7 +398,11 @@ class SavedRecordingRow(_RecordingSummary):
 
 
 class RecordingRow(_RecordingSummary):
-    """Describe a live catalog entry or a resolved recording before export."""
+    """Describe one recording in a folder or Dandiset before it is saved.
+
+    These are the rows returned by RecordingCollection.get_collection_df().
+    Some values stay empty until the recording is opened or analyzed.
+    """
 
     discovery_path: str | None = field_info(
         "Relative path to the saved recording discovery JSON.", "Source", default=None, gui_visible_by_default=False)

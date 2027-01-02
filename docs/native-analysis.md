@@ -3,7 +3,7 @@
 This is the scientific specification for SanPy2 current-clamp analysis.
 Times are sweep-relative seconds unless otherwise indicated. Values below
 describe default settings. For a particular run, inspect its effective
-settings. See [presets](native-presets.md) for parameter comparisons and
+settings. See [Settings](settings.md) for defaults and
 [backend design](backend-design.md#analysis-runtime) for execution and reruns.
 
 ## Spike detection
@@ -45,9 +45,8 @@ events = detect_spikes(recording.sweeps[17].voltage, params)
   maximum derivative from that candidate up to (excluding) the peak. Walk
   backward to the start of the continuous interval at or above threshold
   containing that maximum. This sample defines onset. Apply height and
-  refractory criteria using the refined onset. For example, sweep 17 of
-  2021_07_20_0010 crosses during recovery at 29.6 ms, falls below threshold,
-  then crosses at 31.2 ms on the way to the 31.7 ms peak.
+  refractory criteria using the refined onset. An earlier
+  crossing that falls back below threshold before the spike is ignored.
 - Compare successive qualifying onsets with the last retained event. Within
   2 ms keep the larger height, breaking ties in favor of the earlier event.
   Number events from zero within each sweep. An empty tuple means no events
@@ -137,7 +136,7 @@ a zero-step stimulus can change the ID sequence. For classified pulses,
 It and `DetectionParameters` inherit the three flat fields of
 `FilterSettings`. The shared `filter_voltage` accepts that base directly.
 It processes the entire sweep before window selection. Each family has
-independent controls. The default is raw Vm. See [presets](native-presets.md).
+independent controls. The default is raw Vm. See [Settings](settings.md#passive-responses).
 
 Use `session.analyze_passive(PassiveSettings(role="seal_test"))` independently.
 For `role="stim"` first run spike detection. Require successful detection
@@ -187,7 +186,7 @@ A selected pulse remains visible even when spikes preclude passive analysis.
 ## Sweep QC
 
 Use `session.analyze_qc()` for raw voltage statistics. Pass `QcSettings` to
-change the [window settings](presets/qc.md). Batch the steps within one recording
+change the [window settings](settings.md#baseline-checks). Batch the steps within one recording
 with `analyze(recording, AnalysisSettings(qc=QcSettings()))`. For QC alone
 set `detection=None`. Each step retains the others' results and provenance.
 QC never labels a sweep acceptable or modifies downstream eligibility.
@@ -239,7 +238,7 @@ refit = session.analyze_fi(FiSettings(current_range_pa=(20, 100)))
 ```
 
 The [notebook](../examples/notebooks/native_analysis/fi_analysis.ipynb) uses an
-included recording and the [script](../scripts/native_analysis/inspect_fi.py) uses CG562. Matplotlib
+included recording. The [script](../scripts/native_analysis/inspect_fi.py) opens the same plots. Matplotlib
 exposes the same plot functions. The browser highlights the selected
 stimulus and supports summaries by sweep or current.
 
