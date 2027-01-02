@@ -1,6 +1,6 @@
 # Cardiac action-potential feature reference
 
-These are candidate measurements. See [implemented measurements](native-analysis.md) for current behavior.
+These are candidate measurements. See [implemented measurements](../native-analysis.md) for current behavior.
 
 SanPy's historical measurement notes draw on Larson et al. (2013), “Depressed pacemaker activity of sinoatrial node myocytes contributes to the age-dependent decline in maximum heart rate,” *PNAS* 110(44), 18011–18016. The notes provide vocabulary and candidate measurements for SanPy2. Each SanPy2 method will define and validate the landmarks and measurements it uses for its intended recordings. [Paper](https://doi.org/10.1073/pnas.1308477110)
 

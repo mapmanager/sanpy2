@@ -1,0 +1,6 @@
+# Additional validation and future work
+
+1. Validate square-step selection and current calibration on local 001261 before interpreting protocol metrics. Review native FI steps and fit inclusion alongside the current trace. Keep inference separate from detection and validate inferred windows on 0 pA sweeps.
+2. Run the remote catalog and selected-asset path on public 001261. Check asset identity, sample values, timing, and extraction parity against CG562 and CG209 in the local copy. Verify cache reuse. Decide whether full-file download is sufficient after observing real transfers. Keep original source URLs and archive IDs in saved runs.
+3. Design and test the ventricular analyzer with paced or spontaneous waveforms selected for the first preset. Establish the onset anchor, repolarization baseline and crossing rule, and incomplete-repolarization behavior. Start with Vmax, upstroke/downstroke, APD50, and APD90. Exercise the landmarks on deterministic waveforms and then validate on representative recordings.
+4. Exercise the [NWB export notebook](../../examples/notebooks/nwb_export.ipynb) to verify timing, metadata and unit conversion. Check the [local Dandiset export](../development-workflows.md#export-a-local-dandiset) against the source recordings.

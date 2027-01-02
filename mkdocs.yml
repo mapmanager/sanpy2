@@ -58,7 +58,7 @@ markdown_extensions:
   - pymdownx.highlight
   - pymdownx.superfences
 
-# Local design notes that are not part of the repository.
+# Plans and design notes that are not part of the site.
 exclude_docs: |
   /roadmaps/
   /nwb-extension-proposal.md
@@ -95,7 +95,6 @@ nav:
       - Settings: settings.md
       - Issue codes: native-issues.md
       - Comparison with other methods: neuronal-feature-reference.md
-      - Cardiac features: cardiac-feature-reference.md
   - Developers:
       - Workflows: development-workflows.md
       - This site: documentation-site.md

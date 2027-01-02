@@ -1,6 +1,6 @@
 # Upstream references
 
-Sources for packages and specifications used or planned for SanPy2. See `pyproject.toml` and `uv.lock` for the actual project dependency set.
+Sources for packages and specifications used by SanPy2. See `pyproject.toml` and `uv.lock` for the actual project dependency set.
 
 | Project | SanPy2 role | Source | Documentation |
 | --- | --- | --- | --- |
@@ -18,4 +18,4 @@ Sources for packages and specifications used or planned for SanPy2. See `pyproje
 | pandas | Analysis and pooled tables | [GitHub](https://github.com/pandas-dev/pandas) | [Documentation](https://pandas.pydata.org/docs/) |
 | pytest | Test suite | [GitHub](https://github.com/pytest-dev/pytest) | [Documentation](https://docs.pytest.org/) |
 | uv | Python environment and dependency management | [GitHub](https://github.com/astral-sh/uv) | [Documentation](https://docs.astral.sh/uv/) |
-| MkDocs | Planned documentation site | [GitHub](https://github.com/mkdocs/mkdocs) | [Documentation](https://www.mkdocs.org/) |
+| MkDocs | Documentation site | [GitHub](https://github.com/mkdocs/mkdocs) | [Documentation](https://www.mkdocs.org/) |

@@ -55,50 +55,6 @@ Git ignores `samples/`. Each recording has spikes and seal-test epochs. SanPy2 W
 the sample for development, its automated Viewer check and the public Viewer demo.
 Its GitHub workflow generates a fresh copy. To update the local one, delete it and rerun. Add `--zarr` to store waveforms as Zarr arrays.
 
-## Generate local 001261
-
-From the repository root, run:
-
-```sh
-uv run --locked python scripts/native_analysis/generate_001261.py
-```
-
-This analyzes all 152 NWB sources under `~/data/nwb/001261-draft` with four
-workers. Open `tmp/native_analysis/001261-nwb/` in Viewer. Its `sanpy2.json`
-indexes the native collection. Each recording's Zarr store includes a
-`recording.nwb` for waveforms. SanPy2 stores the metadata, epochs, analysis
-and pooled results as usual. Move an existing output directory aside before
-rerunning. The script never overwrites an existing collection.
-
-For full readback validation, run this **instead** of the command above.
-It generates the same collection and then checks it.
-
-```sh
-uv run --locked python scripts/native_analysis/validate_001261.py
-```
-
-The first pass measures spikes, QC, seal-test and stimulus passive responses
-and FI. The second reopens every recording and selected run, verifies epoch
-assignments and exclusions, and compares the batch report and all nine
-pooled tables against the runtime results. It checks recording, run, sweep,
-epoch and spike links within the collection.
-
-The terminal summary reports elapsed time, measurement availability and
-issues by group and code. Batch or detection failures fail validation.
-Loader exclusions and individual feature issues remain available for review.
-See `sanpy2/batch_report.csv` and `sanpy2/pooled/issues.csv` inside the
-export for individual cases. Open the collection in the
-native browser in the sibling `sanpy2-web/` repository to inspect waveforms.
-Matching stored results establishes readback consistency. Scientific review
-of the inferred roles and measurements is a separate step.
-
-## Additional validation and future work
-
-1. Validate square-step selection and current calibration on local 001261 before interpreting protocol metrics. Review native FI steps and fit inclusion alongside the current trace. Keep inference separate from detection and validate inferred windows on 0 pA sweeps.
-2. Run the remote catalog and selected-asset path on public 001261. Check asset identity, sample values, timing, and extraction parity against CG562 and CG209 in the local copy. Verify cache reuse. Decide whether full-file download is sufficient after observing real transfers. Keep original source URLs and archive IDs in saved runs.
-3. Design and test the ventricular analyzer with paced or spontaneous waveforms selected for the first preset. Establish the onset anchor, repolarization baseline and crossing rule, and incomplete-repolarization behavior. Start with Vmax, upstroke/downstroke, APD50, and APD90. Exercise the landmarks on deterministic waveforms and then validate on representative recordings.
-4. Exercise the [NWB export notebook](../examples/notebooks/nwb_export.ipynb) to verify timing, metadata and unit conversion. Check the [local Dandiset export](#export-a-local-dandiset) against the source recordings.
-
 ## Headless analysis
 
 The core workflow loads, analyzes, tabulates and saves without a display or
