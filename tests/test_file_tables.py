@@ -351,7 +351,7 @@ def test_failed_cleanup(saved: SavedCollection, monkeypatch) -> None:
 
 def test_example_script(saved: SavedCollection, monkeypatch, capsys) -> None:
     """Run the documented public API example."""
-    script = Path(__file__).parents[1] / "scripts/add_file_table.py"
+    script = Path(__file__).parents[1] / "scripts/analyze/add_file_table.py"
     monkeypatch.setattr("sys.argv", [str(script), str(saved._root)])
     module = runpy.run_path(str(script), run_name="__main__")
     assert "a.abf" in capsys.readouterr().out

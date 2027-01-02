@@ -170,7 +170,7 @@ def test_inspect_local_dandiset_script(write_test_nwb, tmp_path: Path) -> None:
     """Run the local catalog and selected-asset CLI against a generated NWB."""
     nwb = tmp_path / "sample.nwb"
     write_test_nwb(nwb)
-    script = Path(__file__).resolve().parents[1] / "scripts/inspect_dandiset.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/dandi/inspect_dandiset.py"
     listed = subprocess.run([sys.executable, str(script), str(tmp_path)],
                             check=True, capture_output=True, text=True)
     assert listed.stdout.splitlines() == ["sample.nwb"]
@@ -292,7 +292,7 @@ def test_batch_saves_each_nwb_group_and_reports_source_failure(write_test_nwb, t
     write_test_nwb(tmp_path / "a.nwb", multi=True)
     (tmp_path / "b.nwb").write_bytes(b"unreadable")
     output = tmp_path / "batch"
-    script = Path(__file__).resolve().parents[1] / "scripts" / "analyze_collection.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/analyze/analyze_collection.py"
     args = [sys.executable, str(script), str(tmp_path), "--workers", str(workers),
             "--output-dir", str(output)]
     subprocess.run(args, check=True, capture_output=True, text=True)

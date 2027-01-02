@@ -26,7 +26,7 @@ def test_waveform_type_rejects_unsupported_value() -> None:
 
 def test_list_waveform_types_script() -> None:
     """Run the script through the installed package's public API."""
-    script = Path(__file__).resolve().parents[1] / "scripts/list_waveform_types.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/inspect/list_waveform_types.py"
     result = subprocess.run(
         [sys.executable, str(script)], capture_output=True, text=True, check=True
     )

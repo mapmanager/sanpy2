@@ -45,7 +45,7 @@ def test_inspect_actual_abf(tmp_path: Path) -> None:
     path = tmp_path / "sample.abf"
     abfWriter.writeABF1(np.zeros((2, 1600)), str(path), 10_000)
     expected = read_epoch_table(ABF(str(path)), 1)
-    script = Path(__file__).resolve().parents[1] / "scripts/inspect_abf_epochs.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/inspect/inspect_abf_epochs.py"
     result = subprocess.run(
         [sys.executable, str(script), str(path), "--sweep", "1"],
         check=True, capture_output=True, text=True,

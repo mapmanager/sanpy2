@@ -7,15 +7,17 @@ import sys
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts/native_analysis"
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts/native_analysis"
+INSPECT = ROOT / "scripts/inspect"
 
 
 def test_folder_counts_and_failure(tmp_path: Path) -> None:
     folder = tmp_path / "nested"
     folder.mkdir()
-    (folder / "trace.abf").symlink_to(SCRIPTS.parents[1] / "tests/data/abf/19114001.abf")
+    (folder / "trace.abf").symlink_to(ROOT / "tests/data/abf/19114001.abf")
     (tmp_path / "invalid.nwb").write_bytes(b"invalid")
-    result = subprocess.run([sys.executable, SCRIPTS / "analyze_folder.py", tmp_path],
+    result = subprocess.run([sys.executable, INSPECT / "analyze_folder.py", tmp_path],
                             capture_output=True, text=True)
     assert result.returncode == 1
     assert "invalid.nwb" in result.stderr
@@ -26,7 +28,7 @@ def test_folder_counts_and_failure(tmp_path: Path) -> None:
 
 def test_inspection_example() -> None:
     pytest.importorskip("matplotlib")
-    result = subprocess.run([sys.executable, SCRIPTS / "inspect_detection.py", "--slow", "--matplotlib"],
+    result = subprocess.run([sys.executable, INSPECT / "inspect_detection.py", "--slow", "--matplotlib"],
                             env={**os.environ, "MPLBACKEND": "Agg"}, capture_output=True,
                             text=True, check=True)
     assert "20191009_0005.abf sweep 0: 60 spikes" in result.stdout
@@ -39,7 +41,7 @@ def test_shared_axis_and_empty_sweep() -> None:
     DEFAULT = DetectionParameters()
     from sanpy2.loading import load_recording
 
-    trace = load_recording(SCRIPTS.parents[1] / "tests/data/abf/2021_07_20_0010.abf").sweeps[0].voltage
+    trace = load_recording(ROOT / "tests/data/abf/2021_07_20_0010.abf").sweeps[0].voltage
     fig = plot_detection(trace, (), DEFAULT)
     vm, derivative = fig.axes
     vm.set_xlim(.01, .05)

@@ -13,29 +13,38 @@ Default and GUI-only installations omit Allen IPFX. The third command also
 runs the standalone comparison notebook test on the bundled ABF. To compare
 them in Jupyter, see [the comparison instructions](#compare-native-and-ipfx-spikes).
 
+Scripts are grouped by purpose:
+
+- `scripts/analyze/` analyzes recordings and saves the results.
+- `scripts/dandi/` downloads, lists and exports Dandisets.
+- `scripts/inspect/` prints or plots one thing for a closer look.
+- `scripts/docs/` builds parts of this site.
+- `scripts/native_analysis/` holds the workflows for Dandiset 001261. The sanpy2-web
+  site runs `generate_sample.py` from there, so update that project if you move it.
+
 | Script | Purpose |
 | --- | --- |
-| `scripts/list_waveform_types.py` | Import smoke test that lists the normalized waveform classifications. Takes no arguments. |
-| `scripts/inspect_abf_epochs.py` | Print the imported epoch table for one ABF sweep. Supply the ABF path and optionally `--sweep` with a zero-based index. |
-| `scripts/analyze_recording.py` | Run native spike detection against an ABF, NWB, or native Zarr input and print the file summary. Use `--save` to create a store or `--append` to add a run. |
-| `scripts/add_file_table.py` | Add an example per-file table to a saved, analyzed collection and print it. Changes the collection on disk, so use a copy. |
-| `scripts/download_dandiset.py` | Download and verify every NWB file of a versioned public DANDI URL into a parent directory. Rerun to resume. |
-| `scripts/inspect_dandiset.py` | List NWB asset paths from a downloaded Dandiset or a versioned public DANDI URL. A second positional argument opens one exact asset and prints provenance and sweep count. |
+| `scripts/inspect/list_waveform_types.py` | Import smoke test that lists the normalized waveform classifications. Takes no arguments. |
+| `scripts/inspect/inspect_abf_epochs.py` | Print the imported epoch table for one ABF sweep. Supply the ABF path and optionally `--sweep` with a zero-based index. |
+| `scripts/analyze/analyze_recording.py` | Run native spike detection against an ABF, NWB, or native Zarr input and print the file summary. Use `--save` to create a store or `--append` to add a run. |
+| `scripts/analyze/add_file_table.py` | Add an example per-file table to a saved, analyzed collection and print it. Changes the collection on disk, so use a copy. |
+| `scripts/dandi/download_dandiset.py` | Download and verify every NWB file of a versioned public DANDI URL into a parent directory. Rerun to resume. |
+| `scripts/dandi/inspect_dandiset.py` | List NWB asset paths from a downloaded Dandiset or a versioned public DANDI URL. A second positional argument opens one exact asset and prints provenance and sweep count. |
 
 ```bash
-uv run python scripts/list_waveform_types.py
-uv run --locked python scripts/analyze_recording.py
-uv run python scripts/inspect_dandiset.py
+uv run python scripts/inspect/list_waveform_types.py
+uv run --locked python scripts/analyze/analyze_recording.py
+uv run python scripts/dandi/inspect_dandiset.py
 
 root="$HOME/data/nwb/dandiset_downloads/001261"
 asset="sub-CG562/sub-CG562_ses-Recordings-from-animal-CG562-on-01-Aug-2023_obj-1gadmzr_icephys.nwb"
 remote="https://dandiarchive.org/dandiset/001261/0.250917.2023"
 
-uv run python scripts/inspect_dandiset.py "$root"
-uv run python scripts/inspect_dandiset.py "$remote"
-uv run python scripts/inspect_dandiset.py "$root" "$asset"
-uv run python scripts/inspect_dandiset.py "$remote" "$asset"
-uv run --locked python scripts/analyze_recording.py "$root/$asset"
+uv run python scripts/dandi/inspect_dandiset.py "$root"
+uv run python scripts/dandi/inspect_dandiset.py "$remote"
+uv run python scripts/dandi/inspect_dandiset.py "$root" "$asset"
+uv run python scripts/dandi/inspect_dandiset.py "$remote" "$asset"
+uv run --locked python scripts/analyze/analyze_recording.py "$root/$asset"
 ```
 
 ## Generate the three-recording sample
@@ -134,8 +143,8 @@ and FI by default. Pass `--no-passive` to skip both passive roles.
 Edit `ROOT`, `WORKERS`, and `MAX_DEPTH` at the top of the script or supply a folder and worker count explicitly. The default worker count is one. From a Python script that enables processes, guard the entry point with `if __name__ == "__main__":`.
 
 ```bash
-uv run python scripts/analyze_collection.py
-uv run python scripts/analyze_collection.py /path/to/recordings --workers 2
+uv run python scripts/analyze/analyze_collection.py
+uv run python scripts/analyze/analyze_collection.py /path/to/recordings --workers 2
 ```
 
 ## Runnable API examples and schema reference
@@ -229,7 +238,7 @@ From the SanPy2 root, pass an input file and a new destination. Its parent
 directory must exist.
 
 ```sh
-uv run --locked python scripts/check_round_trip.py /path/to/input.abf /path/to/output.zarr
+uv run --locked python scripts/analyze/check_round_trip.py /path/to/input.abf /path/to/output.zarr
 ```
 
 The script saves the recording with two independent analysis runs, reopens
@@ -267,7 +276,7 @@ For individual access, iterate the results and inspect `item.report` and
 also need to retain the runs.
 
 ```sh
-uv run --locked python scripts/analyze_collection.py /path/to/recordings --output-dir /path/to/new-batch
+uv run --locked python scripts/analyze/analyze_collection.py /path/to/recordings --output-dir /path/to/new-batch
 ```
 
 Exhaust the iterator when exporting a batch. The parent process writes
@@ -282,7 +291,7 @@ this history.
 Run the [native collection notebook](../examples/notebooks/browse_native_collection.ipynb)
 for a walkthrough using a temporary copy. The collection API needs a batch
 export with a top-level sanpy2.json. Use the recipe in
-`scripts/analyze_collection.py --help` to create a fresh export.
+`scripts/analyze/analyze_collection.py --help` to create a fresh export.
 
 ```python
 from sanpy2.collection import SavedCollection
@@ -451,7 +460,7 @@ collection. The first run needs uvx on PATH and network access to install
 the isolated CLI. No DANDI credentials are required.
 
 ```sh
-uv run --locked python scripts/export_dandiset.py \
+uv run --locked python scripts/dandi/export_dandiset.py \
     "$HOME/data/nwb/dandiset_downloads/001261/sub-CG562" \
     tmp/cg562-cli --config tmp/cg562-config.json
 ```
@@ -503,15 +512,15 @@ Run from the repository root with the GUI extra installed. The first two
 commands use the same bundled recording, 20191009_0005.abf.
 
 ```sh
-uv run --locked --extra gui python scripts/native_analysis/inspect_detection.py
-uv run --locked --extra gui python scripts/native_analysis/inspect_detection.py --slow
-uv run --locked --extra gui python scripts/native_analysis/inspect_detection.py tests/data/abf/2021_07_20_0010.abf --plot 17
-uv run python scripts/native_analysis/analyze_folder.py
-uv run python scripts/native_analysis/analyze_folder.py ~/data/nwb/001261-draft/sub-CG562
+uv run --locked --extra gui python scripts/inspect/inspect_detection.py
+uv run --locked --extra gui python scripts/inspect/inspect_detection.py --slow
+uv run --locked --extra gui python scripts/inspect/inspect_detection.py tests/data/abf/2021_07_20_0010.abf --plot 17
+uv run python scripts/inspect/analyze_folder.py
+uv run python scripts/inspect/analyze_folder.py ~/data/nwb/001261-draft/sub-CG562
 uv run pytest tests/native_analysis
 ```
 
-Edit [detection_settings.py](../scripts/native_analysis/detection_settings.py)
+Edit [detection_settings.py](../scripts/inspect/detection_settings.py)
 to change the examples. Both scripts print the effective settings.
 `DEFAULT` follows the detector defaults. `--slow` selects `SLOW` explicitly
 for every input. Neither script infers settings from a filename. Compare the two settings on the same waveform.

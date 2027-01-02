@@ -446,7 +446,7 @@ per analyzed file, for values a manuscript script derives from existing tables.
 `get_file_table(name, model)` reads it back. The script defines only its new columns
 with `Model` and `field_info`. SanPy2 adds the same shared columns as in the
 built-in pooled tables and saves the same three files, so a viewer that follows
-`sanpy2.json` can list and plot it. See `scripts/add_file_table.py`.
+`sanpy2.json` can list and plot it. See `scripts/analyze/add_file_table.py`.
 
 ```python
 from sanpy2.schema import Model, field_info
@@ -745,7 +745,7 @@ inspect it without reading waveforms. Reopening checks provenance (excluding
 ingestion time), sweep identities, epochs, NWB references and sample buffers
 against an in-memory digest before restoring the original identity and run.
 This avoids a second file read. Snapshots persist only for the session lifetime.
-See `scripts/inspect_collection_session.py` for a two-source eviction exercise.
+See `scripts/inspect/inspect_collection_session.py` for a two-source eviction exercise.
 
 ### Live pooled tables
 

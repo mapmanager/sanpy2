@@ -28,7 +28,7 @@ def test_batch_processes_match_serial_and_isolate_bad_files(tmp_path: Path) -> N
     with pytest.raises(ValueError, match="at least one"):
         list(analyzer.analyze(collection, workers=0))
 
-    script = Path(__file__).resolve().parents[1] / "scripts/analyze_collection.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/analyze/analyze_collection.py"
     response = subprocess.run(
         [sys.executable, str(script), str(tmp_path), "--workers", "2", "--no-passive"],
         check=True, capture_output=True, text=True,

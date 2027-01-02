@@ -214,7 +214,7 @@ sweep issues and produce no QC row.
 Use `run.get_sweep(14).qc` or `run.to_tables().qc`. Both native plotting
 backends expose `plot_qc(recording, run, sweep_id, view="full")` with
 `"pre"` and `"post"` close-ups. The [notebook](../examples/notebooks/native_analysis/qc_analysis.ipynb)
-shows the browser and summary. The editable [script](../scripts/native_analysis/inspect_qc.py)
+shows the browser and summary. The editable [script](../scripts/inspect/inspect_qc.py)
 opens one Plotly view. The raw trace, command and stored segments share
 a time axis. Changing the view never refits a slope.
 
@@ -238,7 +238,7 @@ refit = session.analyze_fi(FiSettings(current_range_pa=(20, 100)))
 ```
 
 The [notebook](../examples/notebooks/native_analysis/fi_analysis.ipynb) uses an
-included recording. The [script](../scripts/native_analysis/inspect_fi.py) opens the same plots. Matplotlib
+included recording. The [script](../scripts/inspect/inspect_fi.py) opens the same plots. Matplotlib
 exposes the same plot functions. The browser highlights the selected
 stimulus and supports summaries by sweep or current.
 

@@ -81,7 +81,7 @@ def test_abf_script_save_and_append(tmp_path: Path) -> None:
     writeABF1(np.zeros((2, 1600)), str(path), 10_000, units="mV")
     assert len(LoaderRegistry().open(path).sweeps) == 2
     target = tmp_path / "sample.zarr"
-    script = Path(__file__).resolve().parents[1] / "scripts/analyze_recording.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/analyze/analyze_recording.py"
     for args in ([str(path), "--save", str(target), "--waveform-backend", "zarr"], [str(target), "--append"]):
         process = subprocess.run([sys.executable, str(script), *args], check=True,
                                  capture_output=True, text=True)
@@ -97,9 +97,9 @@ def test_scripts_can_run_without_arguments(write_test_nwb, tmp_path: Path, monke
     target.parent.mkdir(parents=True)
     write_test_nwb(target)
     scripts = Path(__file__).resolve().parents[1] / "scripts"
-    analyzed = subprocess.run([sys.executable, str(scripts / "analyze_recording.py")],
+    analyzed = subprocess.run([sys.executable, str(scripts / "analyze/analyze_recording.py")],
                               check=True, capture_output=True, text=True)
-    listed = subprocess.run([sys.executable, str(scripts / "inspect_dandiset.py")],
+    listed = subprocess.run([sys.executable, str(scripts / "dandi/inspect_dandiset.py")],
                             check=True, capture_output=True, text=True)
     assert json.loads(analyzed.stdout)["detection_success_count"] == 2
     assert listed.stdout.strip() == asset.as_posix()
@@ -153,7 +153,7 @@ def test_round_trip_example_with_abf(tmp_path: Path) -> None:
     source = tmp_path / "example.abf"
     writeABF1(np.zeros((2, 1600)), str(source), 10_000, units="mV")
     store = tmp_path / "example.zarr"
-    script = Path(__file__).resolve().parents[1] / "scripts" / "check_round_trip.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/analyze/check_round_trip.py"
     process = subprocess.run(
         [sys.executable, str(script), str(source), str(store), "--waveform-backend", "zarr"], check=True, capture_output=True, text=True,
     )
@@ -166,7 +166,7 @@ def test_waveform_roundoff_is_backend_specific() -> None:
     from dataclasses import replace
     from runpy import run_path
 
-    script = Path(__file__).resolve().parents[1] / "scripts/check_round_trip.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/analyze/check_round_trip.py"
     compare = run_path(str(script))["compare_recordings"]
     sweep = _spiking_sweep(7)
     recording = _recording(sweep)

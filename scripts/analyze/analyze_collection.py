@@ -2,7 +2,7 @@ r"""Analyze a folder and optionally save a browsable collection.
 
 Example from the SanPy2 repository root:
 
-    uv run --locked python scripts/analyze_collection.py \
+    uv run --locked python scripts/analyze/analyze_collection.py \
         "$HOME/data/nwb/001261-draft/sub-CG562" \
         --workers 1 \
         --output-dir "tmp/exports/cg562-nwb"
