@@ -251,6 +251,66 @@ def test_clear_analysis(tmp_path: Path) -> None:
     assert saved.get_nicepool_layout("sweeps") == layout
 
 
+def test_clear_all_analysis(tmp_path: Path, monkeypatch) -> None:
+    """Delete every result with one table update, then analyze again."""
+    for name in ("a", "b"):
+        writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
+    catalog = RecordingCollection.from_folder(tmp_path)
+    catalog.update_metadata("a.abf", animal_id="001")
+    root = tmp_path / "batch"
+    list(CollectionAnalyzer().analyze(catalog, output_dir=root, waveform_backend="zarr"))
+    saved = SavedCollection.open(root)
+    ids = [row.recording_id for row in saved.to_table().rows]
+
+    def waveforms() -> dict[Path, tuple[bytes, int]]:
+        """Read every saved voltage and current chunk, and when it was written."""
+        return {path: (path.read_bytes(), path.stat().st_mtime_ns)
+                for path in (root / "recordings").rglob("c/*") if path.is_file()
+                and "runs" not in path.parts}
+
+    before = waveforms()
+    assert before
+    # A run that was saved but never selected, as after an interrupted script.
+    saved.store(ids[0]).append_run(analyze(saved.read_recording(ids[0])))
+    publish, calls = SavedCollection._publish, []
+    monkeypatch.setattr(SavedCollection, "_publish",
+                        lambda self, *args, **kwargs: (calls.append(1), publish(self, *args, **kwargs))[1])
+
+    saved.clear_all_analysis()
+    assert len(calls) == 1
+    saved.clear_all_analysis()
+    assert len(calls) == 1
+    saved = SavedCollection.open(root)
+    rows = saved.to_table().rows
+    assert [row.run_id for row in rows] == [None, None] and rows[0].animal_id == "001"
+    assert all(saved.store(key).run_ids() == () for key in ids)
+    assert saved.get_pooled_tables().file.empty
+
+    runs = {}
+    for key in ids:
+        run = analyze(saved.read_recording(key))
+        saved.store(key).append_run(run)
+        runs[key] = run.run_id
+    saved.refresh(selections=runs)
+    assert [row.run_id for row in SavedCollection.open(root).to_table().rows] == list(runs.values())
+    assert waveforms() == before
+
+
+def test_clear_all_analysis_damaged(tmp_path: Path) -> None:
+    """Delete nothing when one recording is missing."""
+    for name in ("a", "b"):
+        writeABF1(np.zeros((2, 1600)), str(tmp_path / f"{name}.abf"), 10_000, units="mV")
+    root = tmp_path / "batch"
+    list(CollectionAnalyzer().analyze(RecordingCollection.from_folder(tmp_path), output_dir=root,
+                                      waveform_backend="zarr"))
+    saved = SavedCollection.open(root)
+    first, second = saved.to_table().rows
+    (root / second.discovery_path).unlink()
+    with pytest.raises(ValueError, match="discovery path"):
+        saved.clear_all_analysis()
+    assert saved.store(first.recording_id).run_ids() == (first.run_id,)
+
+
 def test_clear_outdated_analysis(tmp_path: Path) -> None:
     """Clear a run whose results version can no longer be read."""
     writeABF1(np.zeros((2, 1600)), str(tmp_path / "a.abf"), 10_000, units="mV")

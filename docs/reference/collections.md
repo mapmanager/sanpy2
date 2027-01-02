@@ -22,7 +22,7 @@ can set for a recording, such as its animal, cell type and condition.
 
 ::: sanpy2.collection.SavedCollection
     options:
-      members: [open, filenames, get_collection_df, get_pooled_tables, read_recording, read_run, get_batch_report_df, update_metadata, clear_analysis]
+      members: [open, filenames, get_collection_df, get_pooled_tables, read_recording, read_run, get_batch_report_df, update_metadata, clear_analysis, clear_all_analysis]
 
 ::: sanpy2.recording.ExperimentalMetadata
     options:

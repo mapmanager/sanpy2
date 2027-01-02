@@ -27,6 +27,10 @@ files do not open, and `reset_column_defaults()` does not convert them.
 - Add RecordingCollection.read_recording(filename). It replaces open(entry) and
   open_selection(selection_key). Remove the selection_key column.
 
+- Add SavedCollection.clear_all_analysis(), which deletes every analysis and writes the
+  tables once. Use it to analyze a saved collection again without saving the
+  recordings again.
+
 - Explain the purpose of each setting, issue code and data model in its docstring,
   which the documentation now shows above each table. The site builds these tables
   from the source code. Remove presets.write_preset_table and the

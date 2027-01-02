@@ -1009,12 +1009,43 @@ class SavedCollection(ColumnVisibility, CollectionLayouts):
             ValueError: Several recordings match, or recording_index is missing or
                 too large.
         """
-        recording_id = self._recording_id(filename, recording_index)
-        store = self.store(recording_id)
-        if self._rows[recording_id].run_id is not None:
-            self._publish({**self._rows, recording_id: self._read_row(recording_id, None)})
-        if store.run_ids():
-            store.clear_analysis()
+        self._clear_analysis([self._recording_id(filename, recording_index)])
+
+    def clear_all_analysis(self) -> None:
+        """Permanently delete the analysis of every recording.
+
+        Use this before you analyze a saved collection again, for example with new
+        settings. The recordings and their experimental metadata are kept.
+
+        ```python
+        saved.clear_all_analysis()
+        runs = {}
+        for row in saved.to_table().rows:
+            run = analyze(saved.read_recording(row.recording_id), settings)
+            saved.store(row.recording_id).append_run(run)
+            runs[row.recording_id] = run.run_id
+        saved.refresh(selections=runs)
+        ```
+
+        Raises:
+            ValueError: A saved recording is missing or damaged. Nothing is deleted.
+
+        Note:
+            The tables are written once, so this is much faster than calling
+            clear_analysis for each recording.
+        """
+        self._clear_analysis(list(self._rows))
+
+    def _clear_analysis(self, recording_ids: list[str]) -> None:
+        """Remove results from the tables, then delete them from each recording."""
+        stores = [self.store(recording_id) for recording_id in recording_ids]
+        cleared = {recording_id: self._read_row(recording_id, None) for recording_id in recording_ids
+                   if self._rows[recording_id].run_id is not None}
+        if cleared:
+            self._publish({**self._rows, **cleared})
+        for store in stores:
+            if store.run_ids():
+                store.clear_analysis()
 
     def _recording_id(self, filename: str | Path, recording_index: int | None) -> str:
         """Find the ID of the one recording that a filename and index refer to.
